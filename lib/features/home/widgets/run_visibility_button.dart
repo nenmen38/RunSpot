@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../shared/widgets/compact_action_tile.dart';
 import '../../profile/privacy_controls.dart';
 import '../live_map_controller.dart';
 
@@ -94,12 +95,10 @@ class _RunVisibilityButtonState extends State<RunVisibilityButton> {
             : audience == null
             ? '러닝 시작 전 위치 공개 범위 확인'
             : '출발하면 위치를 $audience 공유';
-        return TextButton.icon(
-          onPressed: _open,
-          icon: Icon(
-            controller.sharing ? Icons.location_on : Icons.lock_outline,
-          ),
-          label: Text(label),
+        return CompactActionTile(
+          onTap: _open,
+          icon: controller.sharing ? Icons.location_on : Icons.lock_outline,
+          title: Text(label),
         );
       },
     );

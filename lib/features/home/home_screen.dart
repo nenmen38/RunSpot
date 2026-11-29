@@ -958,19 +958,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ? '종료한 러닝을 복구했습니다. 저장을 다시 시도해 주세요.'
                                     : '이전 러닝을 일시 정지 상태로 복구했습니다. 앱이 종료된 동안의 거리와 시간은 포함하지 않습니다.',
                               ),
-                            // 저장한 내 코스를 지도에 점선으로 띄워 따라 달립니다.
                             if (state.runHistory.service
-                                case SupabaseRunRecordService(:final client))
-                              CourseGuideButton(
-                                service: SupabaseCourseService(client),
+                                case SupabaseRunRecordService(:final client)
+                                when state.runSession == null) ...[
+                              const SizedBox(height: 10),
+                              Material(
+                                color: AppColors.bg,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(color: AppColors.line),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(
+                                  children: [
+                                    CourseGuideButton(
+                                      service: SupabaseCourseService(client),
+                                    ),
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      indent: 12,
+                                      endIndent: 12,
+                                      color: AppColors.line,
+                                    ),
+                                    RunVisibilityButton(
+                                      controller: state,
+                                      client: client,
+                                      active: widget.isActive,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            if (state.runHistory.service
-                                case SupabaseRunRecordService(:final client))
-                              RunVisibilityButton(
-                                controller: state,
-                                client: client,
-                                active: widget.isActive,
-                              ),
+                            ],
                             RunControls(
                               controller: state,
                               busy: _endingRun,

@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/theme/app_colors.dart';
+import '../../shared/widgets/compact_action_tile.dart';
 
 /// 이름을 붙여 저장한 내 달리기 코스입니다. 지도에 점선 안내선으로 띄웁니다.
 @immutable
@@ -107,41 +108,24 @@ class CourseGuideButton extends StatelessWidget {
     listenable: CourseGuide.instance,
     builder: (context, _) {
       final course = CourseGuide.instance.selected;
-      if (course == null) {
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('course-guide'),
-            onPressed: () => _pick(context),
-            icon: const Icon(Icons.alt_route, size: 18),
-            label: const Text('내 코스 따라 달리기'),
-          ),
-        );
-      }
-      return Row(
-        children: [
-          const Icon(Icons.alt_route, size: 18, color: AppColors.blue),
-          const SizedBox(width: 6),
-          Expanded(
-            child: InkWell(
-              onTap: () => _pick(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  '코스: ${course.name} · ${course.distanceLabel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
+      return CompactActionTile(
+        key: const ValueKey('course-guide'),
+        onTap: () => _pick(context),
+        icon: Icons.alt_route,
+        title: course == null
+            ? const Text('내 코스 따라 달리기')
+            : Text(
+                '코스: ${course.name} · ${course.distanceLabel}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ),
-          IconButton(
-            tooltip: '코스 안내 끄기',
-            onPressed: () => CourseGuide.instance.select(null),
-            icon: const Icon(Icons.close),
-          ),
-        ],
+        trailing: course == null
+            ? null
+            : IconButton(
+                tooltip: '코스 안내 끄기',
+                onPressed: () => CourseGuide.instance.select(null),
+                icon: const Icon(Icons.close, size: 20),
+              ),
       );
     },
   );
