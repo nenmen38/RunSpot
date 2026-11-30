@@ -155,7 +155,7 @@ class SettingsScreen extends StatelessWidget {
             leading: const Icon(Icons.home_outlined),
             title: const Text('집·직장 근처 위치 숨기기'),
             subtitle: Text(
-              '${LocationPrivacy.instance.summary} · 시작 지점 주변은 다른 사람에게 안 보여요',
+              '${LocationPrivacy.instance.summary} · 시작 지점 주변은 친구에게만 보여요',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(

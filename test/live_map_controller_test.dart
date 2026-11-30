@@ -259,7 +259,7 @@ void main() {
     expect(service.actions, ['publish', 'stop', 'publish']);
   });
 
-  test('러닝 시작 지점 근처에서는 내 위치를 보내지 않고 멀어지면 보냅니다', () async {
+  test('러닝 시작 지점 근처 위치는 친구에게만 보이게 표시해 보내고, 반경을 드나들면 바로 보냅니다', () async {
     final hidden = LiveMapController(
       locationService: location,
       runnerService: service,
@@ -269,26 +269,27 @@ void main() {
     addTearDown(hidden.dispose);
     await hidden.start();
     await hidden.startRun();
-    // 시작 지점(집)에서 공유를 켜도 위치는 올라가지 않지만 공유 상태는 켜집니다.
+    // 시작 지점(집)에서 공유를 켜면 '시작 지점 근처' 표시를 붙여 바로 보냅니다(서버가 친구에게만 보여 줌).
     await hidden.setSharing(true);
     expect(hidden.sharing, isTrue);
-    expect(service.actions, isEmpty);
+    expect(service.actions, ['publish']);
+    expect(service.publishedNearStart, [true]);
 
-    // 약 100m(위도 0.0009도) 떨어져도 아직 보호 반경 안입니다.
+    // 약 100m(위도 0.0009도) 떨어져도 아직 보호 반경 안이라 주기에 맞춰서만 보냅니다.
     location.updates.add(testFix(latitude: 37.5665 + 0.0009));
     await Future<void>.delayed(Duration.zero);
-    await hidden.refresh();
-    expect(service.actions.where((a) => a == 'publish'), isEmpty);
+    expect(service.publishedNearStart, [true]);
 
-    // 약 450m(위도 0.004도) 떨어지면 보냅니다.
+    // 약 450m(위도 0.004도) 떨어지면 주기를 기다리지 않고 표시 없이 보냅니다.
     location.updates.add(testFix(latitude: 37.5665 + 0.004));
     await Future<void>.delayed(Duration.zero);
-    expect(service.actions, contains('publish'));
+    expect(service.publishedNearStart, [true, false]);
 
-    // 다시 시작 지점 근처로 돌아오면 올려 둔 위치를 지웁니다.
+    // 다시 시작 지점 근처로 돌아오면 곧바로 다시 표시를 붙여 보냅니다. 위치를 지우지는 않습니다.
     location.updates.add(testFix(latitude: 37.5665 + 0.0005));
     await Future<void>.delayed(Duration.zero);
-    expect(service.actions.last, 'stop');
+    expect(service.publishedNearStart, [true, false, true]);
+    expect(service.actions, isNot(contains('stop')));
     expect(hidden.sharing, isTrue);
   });
 
@@ -491,26 +492,31 @@ void main() {
     expect(service.actions, isEmpty);
   });
 
-  test('러닝 중 백그라운드에서는 GPS를 유지하지만 공유는 중단합니다', () async {
-    location.fix = testFix(
-      recordedAt: DateTime.now().subtract(const Duration(seconds: 8)),
+  test('러닝 중에는 화면이 꺼져도 GPS와 위치 공유를 이어 갑니다', () async {
+    final hidden = LiveMapController(
+      locationService: location,
+      runnerService: service,
+      runHistory: history,
+      hideRadiusMeters: () => 300,
     );
-    await controller.startRun();
-    await controller.setSharing(true);
-    await controller.setActive(false);
-    expect(controller.sharing, isFalse);
+    addTearDown(hidden.dispose);
+    await hidden.start();
+    await hidden.startRun();
+    await hidden.setSharing(true);
+    await hidden.setActive(false);
+    // 주머니에 넣고 달려도 친구 지도에 계속 보이도록 공유를 끄지 않습니다.
+    expect(hidden.sharing, isTrue);
     expect(location.activeWatches, 1);
-    location.updates.add(testFix(accuracy: 500));
+    expect(service.actions, ['publish']);
+    // 화면이 꺼진 채 시작 지점을 벗어나면 새 위치를 바로 보냅니다.
+    location.updates.add(testFix(latitude: 37.5665 + 0.004));
     await Future<void>.delayed(Duration.zero);
-    expect(controller.runSession!.isRunning, isTrue);
-    expect(location.activeWatches, 1);
-    location.updates.add(testFix(latitude: 37.568));
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.runSession!.distanceMeters, greaterThan(100));
-    expect(service.actions, ['publish', 'stop']);
-    await controller.setActive(true);
-    expect(controller.sharing, isFalse);
-    expect(service.actions, ['publish', 'stop']);
+    expect(hidden.runSession!.isRunning, isTrue);
+    expect(service.actions, ['publish', 'publish']);
+    expect(service.publishedNearStart.last, isFalse);
+    await hidden.setActive(true);
+    expect(hidden.sharing, isTrue);
+    expect(service.actions, isNot(contains('stop')));
   });
 
   test('일시 정지와 종료는 백그라운드 실행 설정을 해제합니다', () async {
@@ -681,30 +687,77 @@ void main() {
     expect(controller.changingSharing, isFalse);
   });
 
-  test('백그라운드 전환 시 공유를 중단하고 복귀해도 자동 공개하지 않습니다', () async {
+  test('일시 정지하면 공유를 멈추고, 다시 달리면 공유 설정대로 다시 켭니다', () async {
+    controller.shareWhileRunning = true;
     await controller.startRun();
-    await controller.setSharing(true);
-    await controller.setActive(false);
-    expect(location.activeWatches, 1);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isTrue);
+    controller.pauseRun();
+    await Future<void>.delayed(Duration.zero);
     expect(controller.sharing, isFalse);
-    expect(controller.runners, isEmpty);
     expect(service.actions.last, 'stop');
+    // 일시 정지 중에는 화면을 꺼도 다시 공개하지 않습니다.
+    await controller.setActive(false);
     await controller.setActive(true);
-    expect(controller.position, isNotNull);
     expect(controller.sharing, isFalse);
+    await controller.startRun();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isTrue);
+    expect(service.actions.last, 'publish');
   });
 
-  test('공유 해제 응답이 늦어도 복귀 후의 현재 위치를 지우지 않습니다', () async {
+  test('공유 설정을 꺼 두었으면 러닝 중에도 자동으로 공개하지 않습니다', () async {
+    await controller.startRun();
+    location.updates.add(testFix(latitude: 37.567));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isFalse);
+    expect(service.actions, isEmpty);
+  });
+
+  test('잠깐 GPS가 부정확해 공유가 꺼져도 정확한 위치가 오면 다시 켭니다', () async {
+    controller.shareWhileRunning = true;
+    await controller.startRun();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isTrue);
+    location.updates.add(testFix(accuracy: 500));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isFalse);
+    expect(service.actions.last, 'stop');
+    location.updates.add(testFix(latitude: 37.567));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isTrue);
+    expect(service.actions.last, 'publish');
+  });
+
+  test('서버가 공유를 거절하면 위치가 올 때마다 다시 시도하지 않습니다', () async {
+    service.publishFailure = const PostgrestException(
+      message: '이메일 인증이 필요합니다.',
+      code: '42501',
+    );
+    controller.shareWhileRunning = true;
+    await controller.startRun();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.sharing, isFalse);
+    final attempts = service.actions.where((a) => a == 'publish').length;
+    for (var i = 1; i <= 3; i++) {
+      location.updates.add(testFix(latitude: 37.5665 + i * 0.0002));
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(service.actions.where((a) => a == 'publish').length, attempts);
+    expect(controller.sharingError, '이메일 인증이 필요합니다.');
+  });
+
+  test('러닝 중 화면이 꺼졌다 켜져도 현재 위치와 공유가 그대로입니다', () async {
     await controller.startRun();
     await controller.setSharing(true);
-    service.pendingStop = Completer<void>();
     final background = controller.setActive(false);
     await Future<void>.delayed(Duration.zero);
     await controller.setActive(true);
-    service.pendingStop!.complete();
     await background;
     expect(controller.position, isNotNull);
-    expect(controller.sharing, isFalse);
+    expect(controller.sharing, isTrue);
+    expect(service.actions, isNot(contains('stop')));
     expect(location.activeWatches, 1);
   });
 

@@ -329,9 +329,11 @@ class LiveMapController extends ChangeNotifier {
   );
   Future<void> _writes = Future.value();
 
+  /// 러닝 중이면 화면이 꺼져 있거나 앱이 뒤로 가 있어도 공유할 수 있습니다
+  /// (주머니에 넣고 달려도 친구 지도에 보이도록). 러닝 중이 아니면 화면이 켜져 있을 때만입니다.
   bool get canShareLocation =>
       !_disposed &&
-      _active &&
+      (_active || runSession?.isRunning == true) &&
       !startingRun &&
       !savingRun &&
       (sharingPreferenceService == null ||
@@ -551,7 +553,14 @@ class LiveMapController extends ChangeNotifier {
       unawaited(_syncNearby());
       _scheduleRefresh();
     }
-    if (_active && sharing && !changingSharing) unawaited(_publish());
+    // 러닝 중에는 화면이 꺼져 있어도 위치를 계속 보냅니다.
+    if ((_active || runSession?.isRunning == true) &&
+        sharing &&
+        !changingSharing) {
+      unawaited(_publish());
+    } else {
+      _resumeSharingIfWanted();
+    }
   }
 
   Future<void> _tick() async {
@@ -753,7 +762,11 @@ class LiveMapController extends ChangeNotifier {
   }
 
   Future<void> setSharing(bool value) async {
-    if (_disposed || (value && (changingSharing || !_active))) return;
+    if (_disposed ||
+        (value &&
+            (changingSharing || (!_active && runSession?.isRunning != true)))) {
+      return;
+    }
     if (value && !canShareLocation) {
       sharingError = '러닝 중 정확한 현재 위치가 확인될 때만 공유할 수 있습니다.';
       _notify();
@@ -775,24 +788,28 @@ class LiveMapController extends ChangeNotifier {
         sharingError = '정확한 현재 위치를 확인한 뒤 공유할 수 있습니다.';
         return;
       }
-      // 시작 지점(집) 근처라면 처음에는 위치를 보내지 않고 공유 상태만 켭니다.
-      if (!_insidePrivateZone(fix)) {
-        await _enqueue(() async {
-          if (canShareLocation && generation == _generation) {
-            await runnerService.publish(fix, paceSecPerKm: _sharedPace);
-          }
-        });
-      } else {
-        _hiddenNearStart = true;
-      }
+      // 시작 지점(집) 근처라면 '시작 지점 근처' 표시를 붙여 보내고, 서버는 친구에게만 보여 줍니다.
+      final nearStart = _insidePrivateZone(fix);
+      await _enqueue(() async {
+        if (canShareLocation && generation == _generation) {
+          await runnerService.publish(
+            fix,
+            paceSecPerKm: _sharedPace,
+            nearStart: nearStart,
+          );
+        }
+      });
       if (!canShareLocation || generation != _generation) return;
       sharing = true;
-      // 숨기는 중이면 반경을 벗어나는 첫 위치를 바로 보낼 수 있게 시각을 남기지 않습니다.
-      _lastPublished = _hiddenNearStart ? null : DateTime.now();
+      _sharingRetryAt = null;
+      _lastNearStart = nearStart;
+      _lastPublished = DateTime.now();
       await _syncNearby();
       await refresh();
     } catch (error, stack) {
       if (value) ErrorReporter.report('run_tracking', stack);
+      // 서버가 거절했으면 위치가 들어올 때마다 다시 켜지 않도록 잠시 기다립니다.
+      if (value) _sharingRetryAt = DateTime.now().add(_sharingRetryDelay);
       if (!_disposed && generation == _generation) {
         sharing = false;
         if (value) sharingError = _message(error);
@@ -816,7 +833,12 @@ class LiveMapController extends ChangeNotifier {
     }
   }
 
-  bool _hiddenNearStart = false;
+  /// 마지막으로 보낸 위치가 시작 지점 근처였는지입니다. 바뀌면 보내는 주기를 기다리지 않습니다.
+  bool? _lastNearStart;
+
+  /// 공유 켜기가 실패한 뒤 자동으로 다시 시도할 수 있는 시각입니다.
+  DateTime? _sharingRetryAt;
+  static const _sharingRetryDelay = Duration(seconds: 30);
 
   /// 지금 위치가 러닝 시작 지점의 보호 반경 안인지입니다.
   bool _insidePrivateZone(LocationFix fix) {
@@ -835,50 +857,42 @@ class LiveMapController extends ChangeNotifier {
         radius;
   }
 
-  /// 보호 반경 안에 들어오면 이미 올려 둔 내 위치를 지우고, 벗어나면 다시 보냅니다.
-  /// 공유 설정(sharing)은 그대로 두므로 반경을 벗어나면 저절로 이어서 공유됩니다.
-  Future<bool> _hideIfNearStart(LocationFix fix, int generation) async {
-    if (!_insidePrivateZone(fix)) {
-      _hiddenNearStart = false;
-      return false;
+  /// '러닝 중 위치 공유'를 켜 두었는데 잠깐의 GPS 끊김 등으로 공유가 꺼졌으면 다시 켭니다.
+  void _resumeSharingIfWanted() {
+    if (!shareWhileRunning || sharing || changingSharing || !canShareLocation) {
+      return;
     }
-    if (!_hiddenNearStart) {
-      _hiddenNearStart = true;
-      try {
-        await _enqueue(() async {
-          if (generation == _generation) await runnerService.stopSharing();
-        });
-      } catch (_) {
-        // 지우지 못해도 다음 주기에 다시 시도합니다.
-        _hiddenNearStart = false;
-      }
-    }
-    return true;
+    final retry = _sharingRetryAt;
+    if (retry != null && DateTime.now().isBefore(retry)) return;
+    unawaited(_applySharingPreference());
   }
 
   Future<void> _publish() async {
     final fix = position;
     final generation = _generation;
     if (!canShareLocation || !sharing || fix == null || !fix.isUsable) return;
-    // 시작 지점 근처에 들어오는 순간은 보내는 주기와 관계없이 바로 위치를 지웁니다.
-    if (_insidePrivateZone(fix)) {
-      await _hideIfNearStart(fix, generation);
-      return;
-    }
-    _hiddenNearStart = false;
-    if (_lastPublished != null &&
+    final nearStart = _insidePrivateZone(fix);
+    // 시작 지점 근처에 들고 나는 순간은 보내는 주기와 관계없이 바로 보냅니다.
+    if (nearStart == _lastNearStart &&
+        _lastPublished != null &&
         DateTime.now().difference(_lastPublished!) < _publishInterval) {
       return;
     }
     _lastPublished = DateTime.now();
+    _lastNearStart = nearStart;
     try {
       await _enqueue(() async {
         if (canShareLocation && sharing && generation == _generation) {
-          await runnerService.publish(fix, paceSecPerKm: _sharedPace);
+          await runnerService.publish(
+            fix,
+            paceSecPerKm: _sharedPace,
+            nearStart: nearStart,
+          );
         }
       });
     } catch (error, stack) {
       ErrorReporter.report('run_tracking', stack);
+      _sharingRetryAt = DateTime.now().add(_sharingRetryDelay);
       if (!_disposed && sharing && generation == _generation) {
         await setSharing(false);
         if (!_disposed &&
@@ -994,8 +1008,12 @@ class LiveMapController extends ChangeNotifier {
       unawaited(_saveCheckpoint());
       _heartbeat?.cancel();
       _runTimer?.cancel();
-      // 개인 측정은 유지하지만 공개 위치는 즉시 비공개로 전환합니다.
-      final stopSharing = sharing || changingSharing ? setSharing(false) : null;
+      // 러닝 중이면 화면이 꺼져도 측정과 위치 공유를 이어 갑니다(친구 지도에 계속 보임).
+      // 러닝 중이 아닐 때만 공개 위치를 바로 비공개로 돌립니다.
+      final stopSharing =
+          runSession?.isRunning != true && (sharing || changingSharing)
+          ? setSharing(false)
+          : null;
       await _syncTracking();
       await stopSharing;
       if (!_active && runSession?.isRunning != true) position = null;

@@ -91,10 +91,16 @@ class FakeRunnerService implements LiveRunnerService {
   Object? nearbyFailure;
 
   final publishedPaces = <int?>[];
+  final publishedNearStart = <bool>[];
   @override
-  Future<void> publish(LocationFix fix, {int? paceSecPerKm}) async {
+  Future<void> publish(
+    LocationFix fix, {
+    int? paceSecPerKm,
+    bool nearStart = false,
+  }) async {
     actions.add('publish');
     publishedPaces.add(paceSecPerKm);
+    publishedNearStart.add(nearStart);
     if (pendingPublish != null) await pendingPublish!.future;
     if (publishFailure != null) throw publishFailure!;
   }

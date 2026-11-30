@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'appearance/app_appearance.dart';
 
 /// 집·직장 근처 위치 숨기기 설정입니다. 러닝을 시작한 곳(보통 집) 주변은
-/// 친구에게 실시간 위치를 보내지 않고, 공유 카드의 경로에서도 출발·도착 주변을 가립니다.
+/// 실시간 위치를 친구에게만 보여 주고(모르는 사람에게는 숨김), 공유 카드의 경로에서도 출발·도착 주변을 가립니다.
 /// 기기에 저장하며 처음에는 300m로 켜져 있습니다.
 class LocationPrivacy extends ChangeNotifier {
   LocationPrivacy({AppearanceStore? store}) : _given = store;
@@ -63,7 +63,7 @@ class LocationPrivacyScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
             Text(
-              '러닝을 시작한 곳(보통 집이나 직장) 주변은 다른 사람에게 보이지 않게 해요.',
+              '러닝을 시작한 곳(보통 집이나 직장) 주변은 모르는 사람에게 보이지 않게 해요. 친구에게는 보여서 함께 출발해도 서로 찾을 수 있어요.',
               style: text.bodyMedium?.copyWith(height: 1.5),
             ),
             const SizedBox(height: 16),
@@ -85,8 +85,8 @@ class LocationPrivacyScreen extends StatelessWidget {
               icon: Icons.share_location_outlined,
               title: '실시간 위치 공유',
               body:
-                  '러닝 시작 지점에서 이 거리 안에 있는 동안은 친구와 주변 러너에게 내 위치를 보내지 않아요. '
-                  '멀어지면 보이고, 돌아와 이 안에 들어오면 다시 사라져요.',
+                  '러닝 시작 지점에서 이 거리 안에 있는 동안은 친구에게만 내 위치가 보이고, 모르는 주변 러너에게는 보이지 않아요. '
+                  '멀어지면 모두에게(공개 범위대로) 보이고, 돌아와 이 안에 들어오면 다시 친구에게만 보여요.',
             ),
             const _Rule(
               icon: Icons.image_outlined,
@@ -102,7 +102,7 @@ class LocationPrivacyScreen extends StatelessWidget {
             if (!settings.enabled) ...[
               const SizedBox(height: 8),
               Text(
-                '지금은 꺼져 있어요. 집 주변 위치가 친구에게 보일 수 있으니 켜 두기를 권해요.',
+                '지금은 꺼져 있어요. 집 주변 위치가 모르는 사람에게도 보일 수 있으니 켜 두기를 권해요.',
                 style: text.bodySmall?.copyWith(color: Colors.red),
               ),
             ],
