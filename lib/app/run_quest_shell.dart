@@ -80,6 +80,8 @@ class RunQuestShell extends StatefulWidget {
   const RunQuestShell({
     this.mapController,
     this.tour,
+    this.onReplayTour,
+    this.openInitialLink = true,
     this.mapBridgeFactory,
     this.friendService,
     this.conditionsController,
@@ -96,6 +98,8 @@ class RunQuestShell extends StatefulWidget {
 
   /// 처음 실행한 사람에게 보여주는 앱 둘러보기입니다. 없으면 실제 앱에서만 기기 기록을 씁니다.
   final AppTour? tour;
+  final VoidCallback? onReplayTour;
+  final bool openInitialLink;
   final MapBridgeFactory? mapBridgeFactory;
   final FriendService? friendService;
   final ConditionsController? conditionsController;
@@ -304,14 +308,17 @@ class _RunQuestShellState extends State<RunQuestShell> {
         _openInvite,
         onError: (Object _) {},
       );
-      unawaited(
-        links
-            .getInitialLink()
-            .then((uri) {
-              if (uri != null) _openInvite(uri);
-            })
-            .catchError((Object _) {}),
-      );
+      // 튜토리얼을 다시 볼 때 앱을 처음 열었던 링크를 다시 처리하지 않습니다.
+      if (widget.openInitialLink) {
+        unawaited(
+          links
+              .getInitialLink()
+              .then((uri) {
+                if (uri != null) _openInvite(uri);
+              })
+              .catchError((Object _) {}),
+        );
+      }
       _watch = WatchBridge(_map);
       unawaited(_watch!.start());
       // 연속 기록은 러닝 기록·주간 목표가 바뀔 때마다 다시 읽습니다.
@@ -501,6 +508,7 @@ class _RunQuestShellState extends State<RunQuestShell> {
           MaterialPageRoute(
             builder: (_) => SettingsScreen(
               mapController: _map,
+              onReplayTour: widget.onReplayTour,
               managementAccess: _reviews is SupabaseReviewService
                   ? (_reviews as SupabaseReviewService).canAccessManagement()
                   : null,

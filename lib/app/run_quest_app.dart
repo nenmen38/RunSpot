@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import 'package:runquest/app/mobile_app_viewport.dart';
 import 'package:runquest/app/run_quest_shell.dart';
 import 'package:runquest/features/auth/auth_gate.dart';
+import 'package:runquest/features/onboarding/app_tour.dart';
 import 'package:runquest/features/settings/appearance/app_appearance.dart';
 import 'package:runquest/shared/layout/readable_width.dart';
 import 'package:runquest/shared/theme/app_colors.dart';
@@ -227,21 +228,35 @@ ThemeData buildAppTheme({required bool dark}) {
   }
 }
 
-class RunQuestApp extends StatelessWidget {
+class RunQuestApp extends StatefulWidget {
   const RunQuestApp({super.key, this.appearance});
 
   /// 테스트에서 바꿔 끼울 수 있게 합니다. 없으면 앱 공용 설정을 씁니다.
   final AppAppearance? appearance;
 
+  @override
+  State<RunQuestApp> createState() => _RunQuestAppState();
+}
+
+class _RunQuestAppState extends State<RunQuestApp> {
   static final _light = buildAppTheme(dark: false);
   static final _dark = buildAppTheme(dark: true);
 
+  int _restartCount = 0;
+
+  void _replayTour() {
+    // 시작 화면과 화면 이동 기록을 함께 초기화해 홈에서 첫 안내를 보여줍니다.
+    AppTour.instance.restart();
+    setState(() => _restartCount++);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final settings = appearance ?? AppAppearance.instance;
+    final settings = widget.appearance ?? AppAppearance.instance;
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) => MaterialApp(
+        key: ValueKey(_restartCount),
         debugShowCheckedModeBanner: false,
         title: '뜀터',
         theme: _light,
@@ -261,8 +276,15 @@ class RunQuestApp extends StatelessWidget {
         builder: (context, child) =>
             AppearanceScope(textScale: settings.textSize.scale, child: child!),
         // 폰 시작 화면 → 발자국과 '뜀터' 첫 화면 → 러너 로딩 화면 → 앱 순서로 이어집니다.
-        home: const BrandIntro(
-          child: MobileAppViewport(child: AuthGate(child: RunQuestShell())),
+        home: BrandIntro(
+          child: MobileAppViewport(
+            child: AuthGate(
+              child: RunQuestShell(
+                onReplayTour: _replayTour,
+                openInitialLink: _restartCount == 0,
+              ),
+            ),
+          ),
         ),
       ),
     );

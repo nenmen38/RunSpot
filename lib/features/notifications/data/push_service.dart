@@ -72,13 +72,12 @@ class PushService with WidgetsBindingObserver {
     FirebaseMessaging.instance.onTokenRefresh.listen((_) => syncQuietly());
     _client.auth.onAuthStateChange.listen((state) {
       if (state.session == null) {
-        _retry?.cancel();
+        _clearRetry();
         pending = null;
         _work = _work
             .then((_) => FirebaseMessaging.instance.deleteToken())
             .catchError((_) {});
       } else {
-        _suspended = false;
         syncQuietly();
       }
     });
@@ -197,19 +196,36 @@ class PushService with WidgetsBindingObserver {
     return operation;
   }
 
-  /// 등록 요청이 끝난 뒤 해제하여 로그아웃과 늦은 토큰 등록의 경합을 막습니다.
-  Future<void> detach() async {
-    if (!supported) return;
+  /// 현재 기기의 로그인을 종료합니다. 알림 등록 해제가 실패해도 로그아웃을 진행합니다.
+  Future<void> signOut() async {
+    if (_suspended) return;
+    final auth = _client.auth;
+    final session = auth.currentSession;
+    if (session == null) return;
     _suspended = true;
-    _retry?.cancel();
-    await _work;
+    _clearRetry();
     try {
-      await _client.rpc('unregister_push_device');
-      await FirebaseMessaging.instance.deleteToken();
-      pending = null;
-    } catch (_) {
+      if (supported) {
+        // 늦은 등록이 끝나면 로그아웃을 요청한 세션의 푸시 연결만 해제합니다.
+        final detach = _work.then((_) async {
+          await _client
+              .rpc('unregister_push_device')
+              .setHeader('Authorization', 'Bearer ${session.accessToken}');
+        });
+        _work = detach.catchError((_) {});
+        // 서버 해제가 실패하면 세션 종료와 로그인 종료 이벤트의 토큰 삭제가 이어집니다.
+        await _work.timeout(const Duration(seconds: 5), onTimeout: () {});
+      }
+      if (auth.currentUser?.id != session.user.id) return;
+      try {
+        await auth.signOut(scope: SignOutScope.local);
+      } on AuthException {
+        // SDK가 기기 세션을 먼저 지웁니다. 그 뒤의 서버 통신 실패는 기기 로그아웃을 되돌리지 않습니다.
+        if (auth.currentSession != null) rethrow;
+      }
+    } finally {
       _suspended = false;
-      rethrow;
+      syncQuietly();
     }
   }
 }

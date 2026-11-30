@@ -160,6 +160,7 @@ void main() {
     FakeStatisticsService? statisticsService,
     bool dark = false,
     AppTour? tour,
+    VoidCallback? onReplayTour,
   }) async {
     AppColors.dark = dark;
     addTearDown(() => AppColors.dark = false);
@@ -184,6 +185,7 @@ void main() {
           child: RunQuestShell(
             mapController: controller,
             tour: tour,
+            onReplayTour: onReplayTour,
             mapBridgeFactory: FakeMapBridge.new,
             friendService: FakeFriendService(),
             conditionsController: conditions,
@@ -271,6 +273,31 @@ void main() {
     tour.restart();
     await tester.pumpAndSettle();
     expect(find.text('뜀터에 오신 걸 환영해요'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('설정에서 튜토리얼 재시작을 요청하고 러닝 중에는 현재 화면을 유지합니다', (tester) async {
+    var replays = 0;
+    final controller = await showApp(
+      tester,
+      const Size(390, 844),
+      onReplayTour: () => replays++,
+    );
+    await tester.tap(find.text('프로필'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('설정'));
+    await tester.pumpAndSettle();
+
+    final replay = find.text('튜토리얼 다시 보기');
+    restoreRecordableRun(controller);
+    await tester.tap(replay);
+    await tester.pumpAndSettle();
+    expect(replays, 0);
+    expect(find.text('러닝을 마친 뒤 튜토리얼을 다시 볼 수 있어요.'), findsOneWidget);
+
+    controller.runSession = null;
+    await tester.tap(replay);
+    expect(replays, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

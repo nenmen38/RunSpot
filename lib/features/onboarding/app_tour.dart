@@ -44,7 +44,7 @@ class AppTour extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// 설정에서 '앱 둘러보기'를 누르면 처음부터 다시 보여줍니다.
+  /// 설정에서 '튜토리얼 다시 보기'를 누르면 처음부터 다시 보여줍니다.
   void restart() {
     _loaded = true;
     _done = false;

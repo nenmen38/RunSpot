@@ -102,8 +102,7 @@ class _RegistrationGateState extends State<RegistrationGate> {
   Future<void> _signOut() async {
     setState(() => _error = null);
     try {
-      await PushService.instance.detach();
-      await Supabase.instance.client.auth.signOut();
+      await PushService.instance.signOut();
     } catch (_) {
       if (mounted) setState(() => _error = '로그아웃하지 못했습니다.');
     }

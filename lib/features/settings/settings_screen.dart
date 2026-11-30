@@ -2,7 +2,6 @@ import 'location_privacy.dart';
 import '../auth/community_policy.dart';
 import '../moderation/moderation_screen.dart';
 import 'run_auto_pause_settings.dart';
-import '../onboarding/app_tour.dart';
 import '../notifications/push_settings_screen.dart';
 
 import 'package:runquest/features/notifications/data/push_service.dart';
@@ -32,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
     required this.adminBuilder,
     required this.isCurrentOwner,
     this.onBlockedUsersTap,
+    this.onReplayTour,
     this.mapController,
     this.canManage = false,
     this.managementAccess,
@@ -44,6 +44,7 @@ class SettingsScreen extends StatelessWidget {
   final bool canManage;
   final Future<bool>? managementAccess;
   final VoidCallback? onBlockedUsersTap;
+  final VoidCallback? onReplayTour;
   final bool Function() isCurrentOwner;
 
   /// 없으면 현재 Supabase 계정으로 탈퇴를 처리합니다.
@@ -127,16 +128,26 @@ class SettingsScreen extends StatelessWidget {
             onChanged: RunVoiceSettings.instance.setEnabled,
           ),
         ),
-        ListTile(
-          key: const ValueKey('replay-tour'),
-          leading: const Icon(Icons.explore_outlined),
-          title: const Text('앱 둘러보기 다시 보기'),
-          subtitle: const Text('주요 메뉴를 하나씩 눌러 보며 기능을 다시 살펴봐요.'),
-          onTap: () {
-            AppTour.instance.restart();
-            Navigator.of(context).popUntil((route) => route.isFirst);
-          },
-        ),
+        if (onReplayTour case final replay?)
+          ListTile(
+            key: const ValueKey('replay-tour'),
+            leading: const Icon(Icons.explore_outlined),
+            title: const Text('튜토리얼 다시 보기'),
+            subtitle: const Text('앱 시작 화면을 거쳐 튜토리얼을 처음부터 보여드려요.'),
+            onTap: () {
+              final map = mapController;
+              if (map != null &&
+                  (map.runSession != null ||
+                      map.startingRun ||
+                      map.savingRun)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('러닝을 마친 뒤 튜토리얼을 다시 볼 수 있어요.')),
+                );
+                return;
+              }
+              replay();
+            },
+          ),
         ListenableBuilder(
           listenable: LocationPrivacy.instance,
           builder: (context, _) => ListTile(
@@ -361,8 +372,7 @@ class SettingsScreen extends StatelessWidget {
             );
             if (confirmed == true && context.mounted && isCurrentOwner()) {
               try {
-                await PushService.instance.detach();
-                await Supabase.instance.client.auth.signOut();
+                await PushService.instance.signOut();
               } catch (_) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(

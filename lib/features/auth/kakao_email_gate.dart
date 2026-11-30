@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../notifications/data/push_service.dart';
 import 'data/email_verification_service.dart';
 import 'email_verification.dart';
 
@@ -25,7 +26,7 @@ class _KakaoEmailGateState extends State<KakaoEmailGate> {
 
   Future<void> _signOut() async {
     try {
-      await Supabase.instance.client.auth.signOut();
+      await PushService.instance.signOut();
     } catch (_) {
       if (mounted) setState(() => _error = '로그아웃하지 못했습니다. 다시 시도해 주세요.');
     }

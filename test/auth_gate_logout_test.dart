@@ -7,16 +7,21 @@ import 'package:http/testing.dart';
 import 'package:runquest/features/auth/auth_gate.dart';
 import 'package:runquest/features/auth/auth_screen.dart';
 import 'package:runquest/features/auth/community_policy.dart';
+import 'package:runquest/features/notifications/data/push_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/auth_storage.dart';
 
 void main() {
   var policyAccepted = true;
+  var failSignOut = false;
+  final signOutRequests = <String>[];
   final consentRequests = <Map<String, dynamic>>[];
 
   setUp(() async {
     policyAccepted = true;
+    failSignOut = false;
+    signOutRequests.clear();
     consentRequests.clear();
     await Supabase.initialize(
       url: 'https://example.supabase.co',
@@ -30,6 +35,16 @@ void main() {
       ),
       httpClient: MockClient((request) async {
         final rpc = request.url.path.split('/').last;
+        if (failSignOut &&
+            (rpc == 'unregister_push_device' || rpc == 'logout')) {
+          signOutRequests.add(rpc);
+          return http.Response(
+            '{"message":"요청 실패"}',
+            rpc == 'logout' ? 503 : 401,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
         final Object? result;
         switch (rpc) {
           case 'my_registration_complete':
@@ -37,7 +52,9 @@ void main() {
           case 'my_community_policy_accepted':
             result = policyAccepted;
           case 'accept_community_policy':
-            consentRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
+            consentRequests.add(
+              jsonDecode(request.body) as Map<String, dynamic>,
+            );
             policyAccepted = true;
             result = null;
           default:
@@ -128,4 +145,22 @@ void main() {
     expect(find.text('상세 화면'), findsNothing);
     expect(navigator.currentState!.canPop(), isFalse);
   });
+
+  testWidgets('푸시 해제와 서버 세션 종료가 실패해도 현재 기기에서 로그아웃합니다', (tester) async {
+    failSignOut = true;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: AuthGate(child: Scaffold(body: Text('로그인된 홈'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('로그인된 홈'), findsOneWidget);
+
+    await tester.runAsync(PushService.instance.signOut);
+    await tester.pumpAndSettle();
+
+    expect(signOutRequests, ['unregister_push_device', 'logout']);
+    expect(Supabase.instance.client.auth.currentSession, isNull);
+    expect(find.byType(AuthScreen), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 }

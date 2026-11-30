@@ -59,8 +59,9 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000221'
 -- 크루장만, 친구에게만 초대할 수 있습니다.
 select pg_temp.assert_true(pg_temp.fails(format('select public.invite_to_crew(''00000000-0000-0000-0000-000000000224'',%L)',:'dawn'),'42501'),'친구 아닌 사용자 초대 거부');
 select pg_temp.assert_true(pg_temp.fails(format('select public.invite_to_crew(''00000000-0000-0000-0000-000000000221'',%L)',:'dawn'),'42501'),'자기 자신 초대 거부');
-select pg_temp.assert_true((public.invite_to_crew('00000000-0000-0000-0000-000000000222',:'dawn')->'crew'->'pending')
-  ='["00000000-0000-0000-0000-000000000222"]'::jsonb,'친구 초대');
+select pg_temp.assert_true(pg_temp.fails('select public.invite_to_crew(''00000000-0000-0000-0000-000000000224'')','42501'),'이전 앱도 친구 아닌 사용자 초대 거부');
+select pg_temp.assert_true((public.invite_to_crew(target => '00000000-0000-0000-0000-000000000222')->'crew'->'pending')
+  ='["00000000-0000-0000-0000-000000000222"]'::jsonb,'이전 앱에서 표시 중인 크루로 친구 초대');
 select public.invite_to_crew('00000000-0000-0000-0000-000000000222',:'dawn');
 select public.invite_to_crew('00000000-0000-0000-0000-000000000223',:'dawn');
 
@@ -80,6 +81,7 @@ select pg_temp.assert_true((select n->>'invite_status'='accepted' and not (n->>'
   from (select pg_temp.invite_note() n) x),'수락 후 알림 상태');
 -- 크루원은 크루원 목록을 보지만 대기 중 초대는 보지 못합니다.
 select pg_temp.assert_true((public.my_crew()->'crew'->'pending')='[]'::jsonb,'크루원에게 대기 초대 비공개');
+select pg_temp.assert_true(pg_temp.fails('select public.invite_to_crew(''00000000-0000-0000-0000-000000000221'')','42501'),'이전 앱도 크루원 초대 권한 거부');
 
 -- 거절하면 크루에 들어가지 않고, 크루장이 다시 초대할 수 있습니다.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000223',true);
@@ -129,6 +131,8 @@ select pg_temp.assert_true((select (n->>'can_respond')::boolean and n->>'crew_na
   from jsonb_array_elements(public.my_notifications()) n where n->>'crew_id'=:'evening'),'여러 크루여도 초대 응답 가능');
 select pg_temp.assert_true(jsonb_array_length(public.respond_crew_invite(:'evening',true)->'crews')=3,'세 번째 크루 가입');
 reset role;
+
+select pg_temp.assert_true(not has_function_privilege('anon','public.invite_to_crew(uuid)','execute'),'이전 초대 API 익명 실행 불가');
 
 -- 크루장이 탈퇴하면 크루와 크루원 연결, 초대 알림이 함께 지워집니다.
 delete from auth.users where id='00000000-0000-0000-0000-000000000221';
