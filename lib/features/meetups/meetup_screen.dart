@@ -10,9 +10,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 class MeetupScreen extends StatefulWidget {
-  const MeetupScreen({required this.service, required this.onGroup, super.key});
+  const MeetupScreen({
+    required this.service,
+    required this.onGroup,
+    this.initialRegion = '',
+    this.highlightedMeetupId,
+    super.key,
+  });
   final AccountRpc service;
   final Future<void> Function() onGroup;
+  final String initialRegion;
+  final String? highlightedMeetupId;
   @override
   State<MeetupScreen> createState() => _MeetupScreenState();
 }
@@ -42,6 +50,7 @@ class _MeetupScreenState extends State<MeetupScreen> {
   @override
   void initState() {
     super.initState();
+    _region.text = widget.initialRegion;
     _load();
   }
 
@@ -69,6 +78,12 @@ class _MeetupScreenState extends State<MeetupScreen> {
       setState(() {
         if (!more) _rows.clear();
         _rows.addAll(data.map((row) => Map<String, dynamic>.from(row as Map)));
+        if (!more && widget.highlightedMeetupId != null) {
+          final index = _rows.indexWhere(
+            (row) => row['id'] == widget.highlightedMeetupId,
+          );
+          if (index > 0) _rows.insert(0, _rows.removeAt(index));
+        }
         _more = data.length == 30;
       });
     } catch (_) {

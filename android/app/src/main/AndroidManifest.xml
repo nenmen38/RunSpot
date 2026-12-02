@@ -109,6 +109,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- 러닝 음성 안내가 기기의 음성 합성 서비스를 조회할 수 있도록 합니다. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <package android:name="com.google.android.apps.healthdata" />
         <!-- 대회 안내·정책 페이지와 문의 메일을 외부 앱으로 엽니다. -->
         <intent>

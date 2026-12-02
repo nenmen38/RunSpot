@@ -1,3 +1,4 @@
+import '../../training/guided_training.dart';
 import '../../run_history/models/run_analysis_data.dart';
 
 import 'dart:convert';
@@ -17,10 +18,12 @@ class RunCheckpoint {
     this.summary, {
     required this.finished,
     this.discarded = false,
+    this.training,
   });
   final RunSummary summary;
   final bool finished;
   final bool discarded;
+  final GuidedTraining? training;
 }
 
 abstract interface class RunCheckpointStore {
@@ -100,6 +103,8 @@ class SqliteRunCheckpointStore implements RunCheckpointStore {
         'temperature': summary.temperature?.toJson(),
         'finished': checkpoint.finished,
         'discarded': checkpoint.discarded,
+        if (checkpoint.training != null)
+          'training': checkpoint.training!.toJson(),
         'motion_samples': summary.motionSamples,
         'analysis_data': summary.analysisData?.toJson(),
         'splits': summary.splits?.map((split) => split.toJson()).toList(),
@@ -151,6 +156,7 @@ class SqliteRunCheckpointStore implements RunCheckpointStore {
       summary,
       finished: json['finished'] as bool,
       discarded: json['discarded'] == true,
+      training: GuidedTraining.fromJson(json['training']),
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/data/account_rpc.dart';
 import 'run_file_codec.dart';
+import 'gpx_import.dart';
 
 class ExternalRunsScreen extends StatefulWidget {
   const ExternalRunsScreen({required this.client, super.key});
@@ -68,9 +69,15 @@ class _ExternalRunsScreenState extends State<ExternalRunsScreen> {
       final file = await openFile(
         acceptedTypeGroups: [
           const XTypeGroup(
-            label: '뜀터 기록',
-            extensions: ['json'],
-            uniformTypeIdentifiers: ['public.json'],
+            label: '러닝 기록 및 코스',
+            extensions: ['json', 'gpx'],
+            mimeTypes: [
+              'application/gpx+xml',
+              'application/xml',
+              'text/xml',
+              'application/octet-stream',
+            ],
+            uniformTypeIdentifiers: ['public.json', 'com.topografix.gpx'],
           ),
         ],
       );
@@ -78,26 +85,90 @@ class _ExternalRunsScreenState extends State<ExternalRunsScreen> {
       if (await file.length() > 1000000) {
         throw const FormatException('1MB 이하 파일을 선택해 주세요.');
       }
-      final payload = RunFileCodec.decode(
-        utf8.decode(await file.readAsBytes()),
-      );
-      if (!mounted) return;
-      final yes = await _confirm(
-        '${payload['started_at']}\n${payload['distance_m']}m · ${payload['duration_sec']}초\n이동 경로를 포함한 기록을 본인 계정의 개인 보관함에 업로드합니다.',
-      );
-      if (!yes || !mounted) return;
-      final rows = await service.call('external_runs', {
-        'operation': 'import',
-        'payload': payload,
-      }) as List;
-      if (mounted) {
-        setState(() {
-          _rows = rows;
-          _more = rows.length == 30;
-          _message = '가져왔습니다. 동일 파일은 중복 저장하지 않습니다.';
-        });
+      final bytes = <int>[];
+      await for (final chunk in file.openRead()) {
+        if (bytes.length + chunk.length > 1000000) {
+          throw const FormatException('1MB 이하 파일을 선택해 주세요.');
+        }
+        bytes.addAll(chunk);
       }
+      final source = utf8.decode(bytes);
+      if (!mounted) return;
+      final gpx = file.name.toLowerCase().endsWith('.gpx')
+          ? GpxImport.parse(source)
+          : null;
+      if (gpx != null) {
+        await _importGpx(gpx);
+        return;
+      }
+      final payload = RunFileCodec.decode(source);
+      await _saveRecord(payload);
     });
+  }
+
+  Future<void> _importGpx(GpxImport gpx) async {
+    final asCourse = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(gpx.name),
+        content: Text(
+          '${(gpx.distanceMeters / 1000).toStringAsFixed(2)}km · 이동 경로가 본인 계정에 저장됩니다.\n'
+          '${gpx.record == null ? '유효한 지점별 시간이 없어 내 코스로 저장할 수 있습니다.' : '내 코스로 저장하거나 지점별 시간으로 계산한 기록을 개인 보관함에 저장할 수 있습니다.'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          if (gpx.record != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('기록으로 저장'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('내 코스로 저장'),
+          ),
+        ],
+      ),
+    );
+    if (asCourse == null || !mounted) return;
+    if (!asCourse) {
+      await _saveRecord(gpx.record!, confirm: false);
+      return;
+    }
+    await service.call('import_gpx_course', {
+      'course_name': gpx.name,
+      'meters': gpx.distanceMeters,
+      'route': gpx.route.toJson(),
+      'source_key': gpx.courseKey,
+    });
+    if (mounted) {
+      setState(() => _message = '홈의 내 코스 따라 달리기에서 확인할 수 있어요.');
+    }
+  }
+
+  Future<void> _saveRecord(
+    Map<String, dynamic> payload, {
+    bool confirm = true,
+  }) async {
+    final yes =
+        !confirm ||
+        await _confirm(
+          '${payload['started_at']}\n${payload['distance_m']}m · ${payload['duration_sec']}초\n이동 경로를 포함한 기록을 본인 계정의 개인 보관함에 업로드합니다.',
+        );
+    if (!yes || !mounted) return;
+    final rows = await service.call('external_runs', {
+      'operation': 'import',
+      'payload': payload,
+    }) as List;
+    if (mounted) {
+      setState(() {
+        _rows = rows;
+        _more = rows.length == 30;
+        _message = '가져왔습니다. 동일 파일은 중복 저장하지 않습니다.';
+      });
+    }
   }
 
   Future<bool> _confirm(String text) async =>
@@ -261,7 +332,7 @@ class _ExternalRunsScreenState extends State<ExternalRunsScreen> {
           children: [
             FilledButton(
               onPressed: _busy ? null : _importFile,
-              child: const Text('기록 파일 가져오기'),
+              child: const Text('JSON·GPX 가져오기'),
             ),
             OutlinedButton(
               onPressed: _busy ? null : _importHealth,

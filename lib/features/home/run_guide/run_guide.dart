@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import '../../../shared/formatters/run_format.dart';
 import '../models/run_session.dart';
+import '../../training/guided_training.dart';
 
 /// 러닝 중 바깥으로 알려 주는 곳입니다. 앱에서는 알림창·음성을, 테스트에서는 기록용 가짜를 씁니다.
 abstract interface class RunGuideOutput {
@@ -84,7 +85,30 @@ class RunGuide {
   DateTime? _lastProgress;
   String? _lastText;
 
-  void update(RunSession session) {
+  String? _trainingRunId;
+  int? _trainingPhase;
+  DateTime? _lastTrainingCue;
+
+  bool updateTraining(RunSession session, GuidedTraining? training) {
+    if (training == null || !session.isRunning || session.isAutoPaused) {
+      return false;
+    }
+    if (_trainingRunId != session.clientRunId) {
+      _trainingRunId = session.clientRunId;
+      _trainingPhase = null;
+      _lastTrainingCue = null;
+    }
+    final phase = training.phase(session.duration, session.distanceMeters);
+    if (phase == _trainingPhase) return false;
+    _trainingPhase = phase;
+    if (_voiceEnabled()) {
+      _lastTrainingCue = _now();
+      unawaited(output.speak(training.cue(phase)));
+    }
+    return true;
+  }
+
+  void update(RunSession session, {GuidedTraining? training}) {
     if (session.isFinished) return;
     // 새 러닝이거나 복구한 러닝이면 이미 지난 구간은 다시 읽지 않습니다.
     if (_runId != session.clientRunId) {
@@ -105,10 +129,16 @@ class RunGuide {
       unawaited(output.showProgress(text));
     }
 
+    updateTraining(session, training);
     final splits = session.completedSplits;
     if (splits.length > _announced) {
       _announced = splits.length;
-      if (_voiceEnabled()) {
+      final lastCue = _lastTrainingCue;
+      final hasRecentCue =
+          training != null &&
+          lastCue != null &&
+          now.difference(lastCue) < const Duration(seconds: 5);
+      if (!hasRecentCue && _voiceEnabled()) {
         unawaited(
           output.speak(
             kilometerAnnouncement(

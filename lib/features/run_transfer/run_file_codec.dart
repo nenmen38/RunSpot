@@ -63,10 +63,17 @@ class RunFileCodec {
     return builder.buildDocument().toXmlString(pretty: true);
   }
 
-  static Map<String, dynamic> decode(String source) {
+  static String fingerprint(String value) =>
+      sha256.convert(utf8.encode(value)).toString();
+
+  static void checkSize(String source) {
     if (utf8.encode(source).length > 1000000) {
       throw const FormatException('1MB 이하의 기록 파일을 선택해 주세요.');
     }
+  }
+
+  static Map<String, dynamic> decode(String source) {
+    checkSize(source);
     final value = jsonDecode(source);
     if (value is! Map ||
         value['format'] != 'runspot' ||
@@ -89,6 +96,22 @@ class RunFileCodec {
         route.segments.fold<int>(0, (n, s) => n + s.length) > 10000) {
       throw const FormatException('기록 값이 올바르지 않습니다.');
     }
+    return filePayload(
+      start: start,
+      end: end,
+      distance: distance,
+      seconds: seconds,
+      route: route,
+    );
+  }
+
+  static Map<String, dynamic> filePayload({
+    required DateTime start,
+    required DateTime end,
+    required int distance,
+    required int seconds,
+    required RunRoute route,
+  }) {
     final payload = <String, dynamic>{
       'started_at': start.toUtc().toIso8601String(),
       'ended_at': end.toUtc().toIso8601String(),
@@ -98,7 +121,7 @@ class RunFileCodec {
     };
     return {
       'source': 'file',
-      'source_id': sha256.convert(utf8.encode(jsonEncode(payload))).toString(),
+      'source_id': fingerprint(jsonEncode(payload)),
       ...payload,
     };
   }

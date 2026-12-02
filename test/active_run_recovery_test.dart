@@ -7,6 +7,8 @@ import 'package:runquest/features/home/live_map_controller.dart';
 import 'package:runquest/features/home/models/run_session.dart';
 import 'package:runquest/features/run_history/models/run_route.dart';
 import 'package:runquest/features/run_history/run_history_controller.dart';
+import 'package:runquest/features/training/guided_training.dart';
+import 'package:runquest/features/training/training_plan_kind.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/live_map_fakes.dart';
@@ -53,7 +55,14 @@ void main() {
         );
     final first = store('owner', 'server-a');
     final summary = _summary();
-    await first.save(RunCheckpoint(summary, finished: true));
+    const training = GuidedTraining(
+      kind: TrainingPlanKind.habit,
+      index: 4,
+      planCreatedAt: '2026-12-01T00:00:00Z',
+    );
+    await first.save(
+      RunCheckpoint(summary, finished: true, training: training),
+    );
     await first.close();
     final otherAccount = store('other', 'server-a');
     final otherServer = store('owner', 'server-b');
@@ -64,6 +73,7 @@ void main() {
     await otherServer.close();
     final reopened = store('owner', 'server-a');
     final checkpoint = (await reopened.load())!;
+    expect(checkpoint.training?.toJson(), training.toJson());
     final finished = RunSession.restore(
       checkpoint.summary,
       finished: checkpoint.finished,

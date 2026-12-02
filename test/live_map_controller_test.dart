@@ -10,6 +10,8 @@ import 'package:runquest/features/home/live_map_controller.dart';
 import 'package:runquest/features/home/models/live_runner.dart';
 import 'package:runquest/features/home/models/run_session.dart';
 import 'package:runquest/features/run_history/run_history_controller.dart';
+import 'package:runquest/features/training/guided_training.dart';
+import 'package:runquest/features/training/training_plan_kind.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/live_map_fakes.dart';
@@ -69,6 +71,22 @@ void main() {
     controller.dispose();
     history.dispose();
     await location.updates.close();
+  });
+
+  test('오늘 훈련을 등록한 식별자로 측정하고 복구본에 남깁니다', () async {
+    const training = GuidedTraining(
+      kind: TrainingPlanKind.habit,
+      index: 0,
+      planCreatedAt: '2026-12-01T00:00:00Z',
+    );
+    String? registered;
+    await controller.startRun(
+      training: training,
+      reserveTraining: (id) async => registered = id,
+    );
+    expect(registered, isNotNull);
+    expect(controller.runSession?.clientRunId, registered);
+    expect(checkpointStore.checkpoint?.training, training);
   });
 
   void restoreDistance(double distance) {

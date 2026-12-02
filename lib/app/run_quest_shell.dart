@@ -592,6 +592,7 @@ class _RunQuestShellState extends State<RunQuestShell> {
             offstage: _tab != 0,
             child: HomeScreen(
               groupController: _groups,
+              crewController: _crew,
               controller: _map,
               conditionsController: _conditions,
               progressService: _progress,

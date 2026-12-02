@@ -2,24 +2,32 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../shared/formatters/run_format.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../live_map_controller.dart';
 import '../models/run_session.dart';
+import '../../../shared/data/account_rpc.dart';
+import '../../training/guided_training.dart';
+import '../../training/widgets/today_training_card.dart';
 
 class RunControls extends StatefulWidget {
   const RunControls({
     required this.controller,
     required this.onFinish,
     this.busy = false,
+    this.trainingClient,
+    this.active = true,
     super.key,
   });
 
   final LiveMapController controller;
   final VoidCallback onFinish;
   final bool busy;
+  final SupabaseClient? trainingClient;
+  final bool active;
 
   /// 새 러닝을 시작하기 전 3·2·1을 세는 초입니다. 0이면 바로 시작합니다.
   static int countdownSeconds = 3;
@@ -34,6 +42,7 @@ class RunControls extends StatefulWidget {
 
 class _RunControlsState extends State<RunControls> {
   RunSession? _lockedSession;
+  bool _countingDown = false;
 
   @override
   void initState() {
@@ -65,18 +74,33 @@ class _RunControlsState extends State<RunControls> {
     unawaited(_start(context));
   }
 
-  Future<void> _start(BuildContext context) async {
-    if (RunControls.countdownSeconds > 0) {
-      final go = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) =>
-            RunStartCountdown(seconds: RunControls.countdownSeconds),
+  Future<void> _start(
+    BuildContext context, {
+    GuidedTraining? training,
+    AccountRpc? service,
+  }) async {
+    if (_countingDown || widget.controller.runSession != null) return;
+    setState(() => _countingDown = true);
+    try {
+      if (RunControls.countdownSeconds > 0) {
+        final go = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) =>
+              RunStartCountdown(seconds: RunControls.countdownSeconds),
+        );
+        if (go != true || !context.mounted) return;
+      }
+      unawaited(HapticFeedback.heavyImpact());
+      await widget.controller.startRun(
+        training: training,
+        reserveTraining: training == null || service == null
+            ? null
+            : (id) => training.reserve(service, id),
       );
-      if (go != true || !context.mounted) return;
+    } finally {
+      if (mounted) setState(() => _countingDown = false);
     }
-    unawaited(HapticFeedback.heavyImpact());
-    await widget.controller.startRun();
   }
 
   @override
@@ -87,6 +111,7 @@ class _RunControlsState extends State<RunControls> {
     final locked = running && identical(session, _lockedSession);
     final waiting =
         widget.busy ||
+        _countingDown ||
         controller.startingRun ||
         controller.savingRun ||
         controller.groupPreparing ||
@@ -293,6 +318,21 @@ class _RunControlsState extends State<RunControls> {
                 ],
               );
             },
+          ),
+        if (widget.trainingClient case final client? when session == null)
+          TodayTrainingCard(
+            key: ValueKey(client.auth.currentUser?.id),
+            client: client,
+            active: widget.active,
+            enabled: !waiting && !controller.locating,
+            onStart: (training, service) =>
+                _start(context, training: training, service: service),
+          ),
+        if (controller.guidedTraining case final training? when session != null)
+          Text(
+            training.cue(
+              training.phase(session.duration, session.distanceMeters),
+            ),
           ),
       ],
     );

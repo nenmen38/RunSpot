@@ -42,6 +42,10 @@ import 'models/runner_cluster.dart';
 import 'data/location_service.dart';
 import 'live_map_controller.dart';
 import 'widgets/run_controls.dart';
+import 'widgets/neighborhood_discovery.dart';
+import '../crew/crew_controller.dart';
+import '../group_running/group_running_screen.dart';
+import '../social/friend_controller.dart';
 import 'widgets/run_completion_screen.dart';
 import '../run_share/models/share_route.dart';
 import '../character/character_outfit.dart';
@@ -66,6 +70,7 @@ class HomeScreen extends StatefulWidget {
     this.blockService,
     this.friendService,
     this.groupController,
+    this.crewController,
     this.notificationController,
     this.onOpenPost,
     this.wallet,
@@ -83,6 +88,7 @@ class HomeScreen extends StatefulWidget {
   final BlockService? blockService;
   final FriendService? friendService;
   final GroupController? groupController;
+  final CrewController? crewController;
 
   /// 있으면 오른쪽 위에 확성기 알림 버튼을 보여줍니다.
   final NotificationController? notificationController;
@@ -103,6 +109,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _overviewZoom = 15.5;
   static const _runningZoom = 16.5;
   final _map = RunMapController();
+  final _mapScrollController = ScrollController();
 
   // 친구와 합쳐지는 오라의 거리 판정과 현재 상태입니다.
   final _crew = CrewAuraTracker();
@@ -320,6 +327,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {});
   }
 
+  void _previewCrewCourse(SavedCourse course) {
+    CourseGuide.instance.select(course);
+    final start = course.segments.firstOrNull?.firstOrNull;
+    if (start != null && _mapReady) {
+      _following = false;
+      _scheduleMapReturn();
+      _map.move(start, _overviewZoom, animate: true);
+    }
+    final scroller = _mapScrollController;
+    if (scroller.hasClients) {
+      unawaited(
+        scroller.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openMeetupGroup() async {
+    final groups = widget.groupController;
+    final service = widget.friendService;
+    if (groups == null || service == null) return;
+    final friends = FriendController(service);
+    try {
+      await Future.wait([groups.refresh(), friends.refresh()]);
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              GroupRunningScreen(controller: groups, friends: friends),
+        ),
+      );
+    } finally {
+      friends.dispose();
+    }
+  }
+
   Future<void> _finishRun() async {
     if (_endingRun) return;
     setState(() => _endingRun = true);
@@ -350,6 +396,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             );
       if (confirmed != true || !mounted) return;
+      final training = widget.controller.guidedTraining;
       final summary = await widget.controller.finishRun(
         temperatureAtEnd: (endedAt) => widget.conditionsController
             ?.temperatureAt(widget.controller.position, endedAt),
@@ -377,6 +424,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             isCurrentOwner: () => service.isCurrentOwner,
             ownerChanges: client?.auth.onAuthStateChange,
             details: [
+              if (training != null)
+                Text(
+                  record.pendingSync
+                      ? '서버에 저장되면 오늘의 훈련 회차에 연결됩니다.'
+                      : '나의 훈련 계획에서 연결된 기록을 확인할 수 있어요.',
+                ),
               if (widget.personalRecordsService case final records?
                   when !record.pendingSync)
                 NewRecordBanner(service: records, runId: record.id),
@@ -512,6 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _mapScrollController.dispose();
     _cheers?.dispose();
     _mapReturnTimer?.cancel();
     widget.conditionsController?.setActive(false);
@@ -878,8 +932,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           // 넓은 화면에서는 지도는 끝까지 보여주고 아래 정보와 버튼만 읽기 좋은 폭으로 둡니다.
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: height * 0.8),
+            constraints: BoxConstraints(
+              maxHeight: height * (state.runSession == null ? 0.62 : 0.8),
+            ),
             child: SingleChildScrollView(
+              controller: _mapScrollController,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -994,7 +1051,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               controller: state,
                               busy: _endingRun,
                               onFinish: _finishRun,
+                              active: widget.isActive,
+                              trainingClient:
+                                  switch (state.runHistory.service) {
+                                    SupabaseRunRecordService(:final client) =>
+                                      client,
+                                    _ => null,
+                                  },
                             ),
+                            if (state.runHistory.service
+                                case SupabaseRunRecordService(:final client)
+                                when state.runSession == null &&
+                                    widget.isActive)
+                              NeighborhoodDiscovery(
+                                key: ValueKey(client.auth.currentUser?.id),
+                                client: client,
+                                crews: widget.crewController,
+                                onSelectCourse: _previewCrewCourse,
+                                onOpenGroup: _openMeetupGroup,
+                              ),
                           ],
                         ),
                       ),

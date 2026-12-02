@@ -54,9 +54,10 @@ class RunSession {
     DateTime Function()? paceNow,
     DateTime Function()? now,
     this.autoPauseEnabled,
+    String? clientRunId,
   }) : _pace = RunPace(now: paceNow),
        _now = now ?? DateTime.now,
-       _clientRunId = const Uuid().v4(),
+       _clientRunId = clientRunId ?? const Uuid().v4(),
        _startedAt = (now ?? DateTime.now)().toUtc() {
     _analysis = RunAnalysisTracker(_startedAt)
       ..resume(_startedAt, Duration.zero);

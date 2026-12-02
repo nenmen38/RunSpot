@@ -1,3 +1,6 @@
+import 'package:uuid/uuid.dart';
+
+import '../training/guided_training.dart';
 import 'run_guide/run_guide.dart';
 
 import 'dart:async';
@@ -40,6 +43,7 @@ class LiveMapController extends ChangeNotifier {
 
   /// 러닝 중 알림 내용과 1km 음성 안내를 맡습니다. 없으면 안내하지 않습니다.
   final RunGuide? runGuide;
+  GuidedTraining? guidedTraining;
 
   final LocationService locationService;
   final LiveRunnerService runnerService;
@@ -72,6 +76,7 @@ class LiveMapController extends ChangeNotifier {
           finished: checkpoint.finished,
           autoPauseEnabled: autoPauseEnabled,
         );
+        guidedTraining = checkpoint.training;
         recoveredRun = true;
       }
       _recoveryLoaded = true;
@@ -123,6 +128,7 @@ class LiveMapController extends ChangeNotifier {
         session.checkpoint(),
         finished: session.isFinished,
         discarded: discarded,
+        training: guidedTraining,
       );
       final write = _checkpointWrites.then(
         (_) => checkpointStore!.save(checkpoint),
@@ -477,6 +483,7 @@ class LiveMapController extends ChangeNotifier {
         final session = runSession;
         final wasAutoPaused = session?.isAutoPaused == true;
         session?.tick();
+        if (session != null) runGuide?.updateTraining(session, guidedTraining);
         if (session != null && session.isAutoPaused != wasAutoPaused) {
           unawaited(_saveCheckpoint());
         }
@@ -535,7 +542,9 @@ class LiveMapController extends ChangeNotifier {
       unawaited(_saveCheckpoint());
     }
     // 화면이 꺼져 있어도 위치가 들어올 때마다 알림과 음성 안내를 갱신합니다.
-    if (runSession case final session?) runGuide?.update(session);
+    if (runSession case final session?) {
+      runGuide?.update(session, training: guidedTraining);
+    }
     if (!fix.isUsable) {
       // 부정확한 위치는 제외하되 측정 스트림은 유지합니다.
       position = null;
@@ -606,7 +615,10 @@ class LiveMapController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> startRun() async {
+  Future<void> startRun({
+    GuidedTraining? training,
+    Future<void> Function(String)? reserveTraining,
+  }) async {
     await restoreRun();
     if (!_recoveryLoaded || !runHistory.service.isCurrentOwner) return;
     if (_disposed ||
@@ -617,6 +629,9 @@ class LiveMapController extends ChangeNotifier {
         savingRun ||
         runSession?.isRunning == true ||
         runSession?.isFinished == true) {
+      return;
+    }
+    if (training != null && (runSession != null || reserveTraining == null)) {
       return;
     }
     startingRun = true;
@@ -641,12 +656,35 @@ class LiveMapController extends ChangeNotifier {
         runError = locationFailure?.message ?? '위치 측정을 시작하지 못했습니다.';
         return;
       }
+      String? runId;
+      if (training != null) {
+        runId = const Uuid().v4();
+        try {
+          await reserveTraining!(runId);
+        } catch (_) {
+          if (!_disposed && generation == _activityGeneration) {
+            runError = '오늘의 훈련을 시작하지 못했어요. 연결과 훈련 계획을 확인해 주세요.';
+          }
+          return;
+        }
+        if (_disposed || !_active || generation != _activityGeneration) return;
+        if (locationFailure != null) {
+          runError = locationFailure!.message;
+          return;
+        }
+      }
       _acceptPosition(ready);
       if (runSession == null) {
-        runSession = RunSession(ready, autoPauseEnabled: autoPauseEnabled);
+        guidedTraining = training;
+        runSession = RunSession(
+          ready,
+          autoPauseEnabled: autoPauseEnabled,
+          clientRunId: runId,
+        );
       } else {
         runSession!.resume(ready);
       }
+      runGuide?.update(runSession!, training: guidedTraining);
       _startTimers();
       recoveredRun = false;
       await _saveCheckpoint();
@@ -731,6 +769,7 @@ class LiveMapController extends ChangeNotifier {
       await trackingStopped;
       if (_disposed) return null;
       runSession = null;
+      guidedTraining = null;
       _persistedFinish = null;
       recoveredRun = false;
       _checkpointTimer?.cancel();
