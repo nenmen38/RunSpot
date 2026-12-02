@@ -10,6 +10,38 @@ import '../run_history/data/run_record_service.dart';
 import '../run_history/models/run_record.dart';
 import '../run_history/widgets/run_record_details.dart';
 
+enum ChatAttachment { photo, run, character }
+
+Future<ChatAttachment?> pickChatAttachment(
+  BuildContext context, {
+  bool includeRun = false,
+}) => showModalBottomSheet<ChatAttachment>(
+  context: context,
+  builder: (context) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.photo_outlined),
+          title: const Text('갤러리 사진'),
+          onTap: () => Navigator.pop(context, ChatAttachment.photo),
+        ),
+        if (includeRun)
+          ListTile(
+            leading: const Icon(Icons.directions_run_rounded),
+            title: const Text('기록 자랑하기'),
+            onTap: () => Navigator.pop(context, ChatAttachment.run),
+          ),
+        ListTile(
+          leading: const Icon(Icons.emoji_people_rounded),
+          title: const Text('캐릭터 자랑하기'),
+          onTap: () => Navigator.pop(context, ChatAttachment.character),
+        ),
+      ],
+    ),
+  ),
+);
+
 class FriendChatDraft {
   const FriendChatDraft({
     required this.id,
@@ -152,14 +184,15 @@ class _FriendChatPhotoState extends State<FriendChatPhoto> {
           onTap: () => _enlarge(bytes),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: Image.memory(
-              bytes,
-              width: 210,
-              height: 150,
-              fit: BoxFit.cover,
-              cacheWidth: 420,
-              semanticLabel: '사진 확대',
-              errorBuilder: (_, _, _) => const Text('사진을 표시할 수 없습니다.'),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 210, maxHeight: 263),
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+                cacheWidth: 420,
+                semanticLabel: '사진 확대',
+                errorBuilder: (_, _, _) => const Text('사진을 표시할 수 없습니다.'),
+              ),
             ),
           ),
         );

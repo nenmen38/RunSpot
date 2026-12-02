@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:runquest/features/character/character_profile_card.dart';
+import 'package:runquest/features/character/runner_character.dart';
 import 'package:runquest/features/chat/chat_sync.dart';
 import 'package:runquest/features/chat/friend_chat.dart';
 import 'package:runquest/features/chat/friend_chat_content.dart';
@@ -77,6 +82,69 @@ Map<String, dynamic> message(int id, String sender, {bool read = true}) => {
 };
 
 void main() {
+  testWidgets('채팅에서 캐릭터 카드를 미리 보고 원래 비율의 사진으로 보냅니다', (tester) async {
+    final chat = _Chat();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FriendChatView(
+          service: chat,
+          peer: 'friend',
+          nickname: '친구',
+          loadCharacterCard: () async => const CharacterCardData(
+            nickname: '내 러너',
+            level: 12,
+            outfit: CharacterOutfit.none,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('첨부'));
+    await tester.pumpAndSettle();
+    expect(find.text('기록 자랑하기'), findsOneWidget);
+    await tester.tap(find.text('캐릭터 자랑하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 러너'), findsOneWidget);
+    expect(chat.sent, isEmpty);
+
+    final renderError = find.text('카드 이미지를 만들지 못했어요. 다시 시도해 주세요.');
+    await tester.runAsync(() async {
+      await tester.tap(find.widgetWithText(FilledButton, '보내기'));
+      // 카드 렌더링과 JPEG 변환이 끝날 때까지 실제 시간으로 기다립니다.
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (chat.sent.isEmpty &&
+          renderError.evaluate().isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(renderError, findsNothing);
+    expect(chat.sent, hasLength(1));
+    final bytes = base64Decode(chat.sent.single.photo!);
+    final jpeg = img.decodeJpg(bytes)!;
+    expect(jpeg.width / jpeg.height, 320 / 400);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(child: FriendChatPhoto(load: () async => bytes)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final image = find.byType(Image);
+    final preview = tester.widget<Image>(image);
+    await tester.runAsync(
+      () => precacheImage(preview.image, tester.element(image)),
+    );
+    await tester.pumpAndSettle();
+    expect(preview.fit, BoxFit.contain);
+    final size = tester.getSize(image);
+    expect(size.width / size.height, closeTo(320 / 400, .01));
+  });
+
   testWidgets('거리 0m인 공유 기록은 평균 페이스 없이 표시합니다', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

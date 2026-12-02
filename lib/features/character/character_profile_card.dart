@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../board/data/board_photo_service.dart';
 import '../monetization/coin_frames.dart';
 import '../progress/models/run_progress.dart';
 import 'character_outfit.dart';
@@ -245,4 +246,13 @@ Future<Uint8List> renderCharacterCardPng(
   } finally {
     image.dispose();
   }
+}
+
+/// 프로필 카드의 비율을 유지한 채 채팅에 보낼 수 있는 JPEG로 바꿉니다.
+Future<Uint8List> encodeCharacterCardJpeg(Uint8List png) async {
+  final jpeg = await encodeBoardPhoto(png);
+  if (jpeg.length > 1024 * 1024) {
+    throw const BoardPhotoException('카드 이미지가 너무 커서 보낼 수 없어요.');
+  }
+  return jpeg;
 }

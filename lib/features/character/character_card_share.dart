@@ -78,13 +78,7 @@ class DeviceCharacterCardActions implements CharacterCardActions {
       PlatformRunShareService().share(png, origin, isCurrentOwner: () => true);
 
   @override
-  Future<Uint8List> toJpeg(Uint8List png) async {
-    final jpeg = await encodeBoardPhoto(png);
-    if (jpeg.length > 1024 * 1024) {
-      throw const FriendChatPhotoException('카드 이미지가 너무 커서 보낼 수 없어요.');
-    }
-    return jpeg;
-  }
+  Future<Uint8List> toJpeg(Uint8List png) => encodeCharacterCardJpeg(png);
 
   @override
   Future<List<ChatTarget>> chatTargets() async {
@@ -169,7 +163,7 @@ class _CharacterCardSheetState extends State<CharacterCardSheet> {
         GalExceptionType.notEnoughSpace => '저장 공간이 부족해요.',
         _ => '이미지를 저장하지 못했어요.',
       };
-    } on FriendChatPhotoException catch (error) {
+    } on BoardPhotoException catch (error) {
       result = error.message;
     } catch (_) {
       result = '처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.';

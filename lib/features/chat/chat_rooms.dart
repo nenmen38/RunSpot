@@ -11,6 +11,8 @@ import 'package:uuid/uuid.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/status_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../character/character_chat_share.dart';
+import '../character/character_profile_card.dart';
 import '../crew/models/crew.dart';
 import '../titles/badge_directory.dart';
 import 'chat_room_style.dart';
@@ -208,7 +210,14 @@ Future<void> openChatRoom(
   ChatSync? sync,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
-    builder: (_) => ChatRoomView(service: service, roomId: roomId, sync: sync),
+    builder: (_) => ChatRoomView(
+      service: service,
+      roomId: roomId,
+      sync: sync,
+      loadCharacterCard: service is SupabaseChatRoomService
+          ? () => loadChatCharacterCard(service.client, service.ownerId)
+          : null,
+    ),
   ),
 );
 
@@ -219,12 +228,14 @@ class ChatRoomView extends StatefulWidget {
     required this.roomId,
     this.sync,
     this.wallpaperStore,
+    this.loadCharacterCard,
     super.key,
   });
 
   final ChatRoomService service;
   final String roomId;
   final ChatSync? sync;
+  final Future<CharacterCardData> Function()? loadCharacterCard;
 
   /// 대화방 배경을 저장하는 곳입니다. 없으면 기기 저장소를 씁니다.
   final ChatWallpaperStore? wallpaperStore;
@@ -349,24 +360,37 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
-  /// 갤러리에서 사진을 골라 대화방에 보냅니다. 1:1 대화와 같은 방식으로 줄여서 보냅니다.
-  Future<void> _sendPhoto() async {
+  Future<void> _attach() async {
     if (_sending) return;
+    Uint8List? photo;
     try {
-      final photo = await pickFriendChatPhoto(context);
-      if (photo == null || !mounted) return;
-      setState(() {
-        _sending = true;
-        _sendError = null;
-      });
+      final load = widget.loadCharacterCard;
+      final choice = load == null
+          ? ChatAttachment.photo
+          : await pickChatAttachment(context);
+      if (!mounted || choice == null || _sending) return;
+      photo = choice == ChatAttachment.character && load != null
+          ? await pickChatCharacterCard(context, load: load)
+          : await pickFriendChatPhoto(context);
+    } on FriendChatPhotoException catch (error) {
+      if (mounted) setState(() => _sendError = error.message);
+      return;
+    } catch (_) {
+      if (mounted) setState(() => _sendError = '사진을 불러오지 못했습니다. 다시 시도해 주세요.');
+      return;
+    }
+    if (!mounted || _sending || photo == null) return;
+    setState(() {
+      _sending = true;
+      _sendError = null;
+    });
+    try {
       await widget.service.sendPhoto(
         widget.roomId,
         base64Encode(photo),
         const Uuid().v4(),
       );
       if (mounted) await _load();
-    } on FriendChatPhotoException catch (error) {
-      if (mounted) setState(() => _sendError = error.message);
     } catch (_) {
       if (mounted) setState(() => _sendError = '사진을 보내지 못했습니다. 다시 시도해 주세요.');
     } finally {
@@ -568,7 +592,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               sending: _sending,
               canSend: page != null,
               onSend: _send,
-              onAttach: page == null ? null : _sendPhoto,
+              onAttach: page == null ? null : _attach,
             ),
           ],
         ),

@@ -1,4 +1,6 @@
 import '../titles/badge_directory.dart';
+import '../character/character_chat_share.dart';
+import '../character/character_profile_card.dart';
 import 'chat_draft_store.dart';
 import '../moderation/report_dialog.dart';
 
@@ -162,6 +164,7 @@ class FriendChatView extends StatefulWidget {
     this.draftStore,
     this.rooms,
     this.wallpaperStore,
+    this.loadCharacterCard,
   });
 
   /// 대화방 배경을 저장하는 곳입니다. 없으면 기기 저장소를 씁니다.
@@ -174,6 +177,7 @@ class FriendChatView extends StatefulWidget {
   final ChatDraftStore? draftStore;
   final ChatSync? sync;
   final FriendChatService service;
+  final Future<CharacterCardData> Function()? loadCharacterCard;
   final String? peer;
   final String? nickname;
 
@@ -449,46 +453,37 @@ class _FriendChatViewState extends State<FriendChatView>
   }
 
   Future<void> _attach() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_outlined),
-              title: const Text('갤러리 사진'),
-              onTap: () => Navigator.pop(context, 'photo'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.directions_run_rounded),
-              title: const Text('기록 자랑하기'),
-              onTap: () => Navigator.pop(context, 'run'),
-            ),
-          ],
-        ),
-      ),
-    );
+    final choice = await pickChatAttachment(context, includeRun: true);
     if (!mounted || choice == null || _sending) return;
     try {
       final replyTo = _reply?['id'] as int?;
-      if (choice == 'photo') {
-        final photo = await pickFriendChatPhoto(context);
-        if (photo == null || !mounted) return;
-        await _sendDraft(
-          FriendChatDraft(
-            id: const Uuid().v4(),
-            photo: base64Encode(photo),
-            replyTo: replyTo,
-          ),
-        );
-      } else {
+      if (choice == ChatAttachment.run) {
         final id = await pickFriendChatRun(context, widget.service.client);
         if (id == null || !mounted) return;
         await _sendDraft(
           FriendChatDraft(id: const Uuid().v4(), runId: id, replyTo: replyTo),
         );
+        return;
       }
+      final photo = choice == ChatAttachment.photo
+          ? await pickFriendChatPhoto(context)
+          : await pickChatCharacterCard(
+              context,
+              load:
+                  widget.loadCharacterCard ??
+                  () => loadChatCharacterCard(
+                    widget.service.client,
+                    widget.service.ownerId,
+                  ),
+            );
+      if (photo == null || !mounted) return;
+      await _sendDraft(
+        FriendChatDraft(
+          id: const Uuid().v4(),
+          photo: base64Encode(photo),
+          replyTo: replyTo,
+        ),
+      );
     } on FriendChatPhotoException catch (error) {
       _showError(error.message);
     } on AuthException {
