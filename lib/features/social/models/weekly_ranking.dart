@@ -13,6 +13,15 @@ enum RankingCategory {
 
 enum RankingAudience { friends, all }
 
+enum RankingPeriod {
+  current('이번 주', 0),
+  previous('지난주', 1);
+
+  const RankingPeriod(this.label, this.weekOffset);
+  final String label;
+  final int weekOffset;
+}
+
 /// 공개·차단 정책을 통과한 사용자들의 기준별 순위입니다.
 class WeeklyRanking {
   const WeeklyRanking({
@@ -25,9 +34,20 @@ class WeeklyRanking {
   final DateTime weekStartedAt;
   final List<RunnerRank> entries;
 
+  String get weekDateRange {
+    final start = weekStartedAt.toUtc().add(const Duration(hours: 9));
+    final end = start.add(const Duration(days: 6));
+    String monthDay(DateTime date) =>
+        '${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+    return start.year == end.year
+        ? '${monthDay(start)}~${monthDay(end)}'
+        : '${start.year}.${monthDay(start)}~${end.year}.${monthDay(end)}';
+  }
+
   factory WeeklyRanking.fromJson(
     Map<String, dynamic> json, {
     RankingCategory category = RankingCategory.distance,
+    RankingPeriod period = RankingPeriod.current,
   }) {
     final allowed = json['can_interact'];
     final week = DateTime.tryParse(json['week_started_at'] as String? ?? '');
@@ -62,8 +82,8 @@ class WeeklyRanking {
             rank,
             isMe ? '$nickname (나)' : nickname,
             switch (category) {
-              RankingCategory.distance => '이번 주 누적 거리',
-              RankingCategory.longest => '이번 주 최장 거리',
+              RankingCategory.distance => '${period.label} 누적 거리',
+              RankingCategory.longest => '${period.label} 최장 거리',
               RankingCategory.fiveK => '5km 최고 기록',
             },
             switch (category) {
@@ -77,6 +97,12 @@ class WeeklyRanking {
                     : '${distance ~/ 60000000}:${((distance ~/ 1000000) % 60).toString().padLeft(2, '0')}',
             },
             isMe,
+            recordedOn:
+                isMe &&
+                    category == RankingCategory.fiveK &&
+                    row['recorded_on'] is String
+                ? DateTime.tryParse(row['recorded_on'] as String)
+                : null,
             titleBadge: badge is Map<String, dynamic>
                 ? UserBadge.fromJson(badge)
                 : null,

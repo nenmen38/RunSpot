@@ -12,55 +12,70 @@ class RankRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 58),
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: runner.isMe ? AppColors.blueSoft : AppColors.bg,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              runner.rank == 0 ? '—' : '#${runner.rank}',
-              style: const TextStyle(
-                color: AppColors.blue,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TitledNickname(
-                  runner.name,
-                  badge: runner.titleBadge,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stack =
+              MediaQuery.textScalerOf(context).scale(14) * 21 >
+              constraints.maxWidth;
+          final value = Text(
+            runner.value,
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          );
+          return Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: 38,
+                  maxWidth: constraints.maxWidth * .35,
+                ),
+                child: Text(
+                  runner.rank == 0 ? '—' : '#${runner.rank}',
                   style: const TextStyle(
-                    fontSize: 13,
+                    color: AppColors.blue,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                Text(
-                  runner.badge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.gray,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TitledNickname(
+                      runner.name,
+                      badge: runner.titleBadge,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      runner.badge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.gray,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (stack) value,
+                  ],
                 ),
-              ],
-            ),
-          ),
-          Text(
-            runner.value,
-            style: const TextStyle(fontWeight: FontWeight.w900),
-          ),
-        ],
+              ),
+              if (!stack) ...[const SizedBox(width: 8), value],
+            ],
+          );
+        },
       ),
     );
   }

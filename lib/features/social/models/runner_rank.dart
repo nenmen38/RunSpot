@@ -8,6 +8,7 @@ class RunnerRank {
     this.value,
     this.isMe, {
     this.titleBadge,
+    this.recordedOn,
   });
 
   final int rank;
@@ -16,4 +17,5 @@ class RunnerRank {
   final String value;
   final bool isMe;
   final UserBadge? titleBadge;
+  final DateTime? recordedOn;
 }

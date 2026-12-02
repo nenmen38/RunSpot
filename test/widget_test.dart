@@ -538,7 +538,7 @@ void main() {
     expect(find.text('내 친구 0'), findsOneWidget);
     await tester.tap(find.text('랭킹'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('랭킹 대상 선택'), findsOneWidget);
+    expect(find.textContaining('볼 수 있는 러너의 상위 100위'), findsOneWidget);
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
     expect(controller.sharing, isTrue);

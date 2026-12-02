@@ -43,9 +43,76 @@ select pg_temp.assert_true((public.runner_ranking('consistency','friends')->'ent
 select pg_temp.assert_true((public.runner_ranking('five_k','friends')->'entries'->0->>'score')::bigint=1500000000,'5km는 짧은 기록 우선이며 과거 기록도 포함');
 select pg_temp.assert_true((public.runner_ranking('five_k','all')->'entries'->0->>'nickname')='랭킹943','전체 5km 순위');
 select pg_temp.assert_true(not exists(select 1 from jsonb_array_elements(public.runner_ranking('distance','all')->'entries') e
- where e->>'nickname' in ('랭킹942','랭킹944','랭킹947','랭킹948')),'친구 공개·비공개·역방향 차단·미인증 제외');
+ where e->>'nickname' in ('랭킹944','랭킹947','랭킹948')),'비공개·역방향 차단·미인증 제외');
 select pg_temp.assert_true(exists(select 1 from jsonb_array_elements(public.runner_ranking('distance','friends')->'entries') e
  where e->>'nickname'='랭킹946' and e->>'score'='0' and e->>'rank'='0'),'기록 없는 친구는 0km·순위 없음');
 select pg_temp.assert_true(exists(select 1 from jsonb_array_elements(public.runner_ranking('five_k','friends')->'entries') e
  where e->>'nickname'='랭킹946' and e->>'score'='0' and e->>'rank'='0'),'5km 미완주 친구도 기록 없이 표시');
+-- 전체에서 기존 후보보다 기록이 높은 친구 공개 러너를 재현합니다.
+reset role;
+insert into public.runs(user_id,client_run_id,started_at,ended_at,distance_m,duration_sec)
+values ('00000000-0000-0000-0000-000000000942',gen_random_uuid(),
+  now()-interval '40 minutes',now(),6000,2400);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000941',true);
+select pg_temp.assert_true(public.runner_ranking('distance','all')->'entries'->0
+  @> '{"nickname":"랭킹942","score":7200,"rank":1}'::jsonb,
+  '전체 거리 1위인 친구 공개 러너도 볼 수 있는 친구의 전체 순위에 포함');
+select pg_temp.assert_true(public.runner_ranking('longest','all')->'entries'->0
+  @> '{"nickname":"랭킹942","score":6000,"rank":1}'::jsonb,
+  '최장 거리에도 같은 공개 범위 적용');
+select pg_temp.assert_true(exists(select 1 from jsonb_array_elements(public.runner_ranking('distance','all')->'entries') e
+  where e->>'nickname'='랭킹943'),'친구가 아닌 전체 공개 러너는 전체에 포함');
+select pg_temp.assert_true(not exists(select 1 from jsonb_array_elements(public.runner_ranking('distance','friends')->'entries') e
+  where e->>'nickname'='랭킹943'),'친구 탭에서는 친구가 아닌 전체 공개 러너 제외');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000943',true);
+select pg_temp.assert_true(not exists(select 1 from jsonb_array_elements(public.runner_ranking('distance','all')->'entries') e
+  where e->>'nickname'='랭킹942'),'친구가 아닌 계정에는 친구 공개 기록이 보이지 않음');
+-- 지난주 양쪽 경계의 종료 시각이 서로 다른 주에만 들어가는지 확인합니다.
+reset role;
+select (date_trunc('week', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')::text as week_start \gset
+insert into public.runs(user_id,client_run_id,started_at,ended_at,distance_m,duration_sec)
+select '00000000-0000-0000-0000-000000000941',gen_random_uuid(),
+  fixture.ended - interval '30 minutes',fixture.ended,fixture.meters,1200
+from (values
+  (:'week_start'::timestamptz - interval '7 days' - interval '1 second', 9000),
+  (:'week_start'::timestamptz - interval '7 days', 1000),
+  (:'week_start'::timestamptz - interval '1 second', 1500),
+  (:'week_start'::timestamptz, 800)
+) fixture(ended,meters);
+
+-- 더 빠른 5km 결과가 둘이면 기록 날짜는 먼저 달린 날입니다.
+insert into public.runs(user_id,client_run_id,started_at,ended_at,distance_m,duration_sec,split_data)
+select '00000000-0000-0000-0000-000000000941',gen_random_uuid(),
+  now()-make_interval(days => days),now()-make_interval(days => days)+interval '30 minutes',
+  5000,1500,
+  (select jsonb_agg(jsonb_build_object('distance_m',1000,'duration_us',300000000))
+    from generate_series(1,5))
+from (values (21),(23)) duplicate_best(days);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000941',true);
+select public.runner_ranking_for_period('distance','friends',1) as previous \gset
+select pg_temp.assert_true(
+  (:'previous'::jsonb->>'week_started_at')::timestamptz=:'week_start'::timestamptz-interval '7 days'
+  and exists(select 1 from jsonb_array_elements(:'previous'::jsonb->'entries') e
+    where e @> '{"is_me":true,"score":2500}'::jsonb),
+  '지난주는 한국 시간 월요일 시작부터 다음 월요일 직전까지만 집계');
+select pg_temp.assert_true(exists(select 1
+  from jsonb_array_elements(public.runner_ranking_for_period('longest','all',1)->'entries') e
+  where e @> '{"is_me":true,"score":1500}'::jsonb),'지난주 최장 거리는 동일한 기간 사용');
+select pg_temp.assert_true(exists(select 1
+  from jsonb_array_elements(public.runner_ranking('distance','friends')->'entries') e
+  where e @> '{"is_me":true,"score":2000}'::jsonb),'기존 조회는 이번 주 집계 유지');
+select pg_temp.assert_true(pg_temp.fails('select public.runner_ranking_for_period(''distance'',''all'',-1)'),'지원하지 않는 주간 값 거절');
+select pg_temp.assert_true(pg_temp.fails('select public.runner_ranking_for_period(''five_k'',''all'',1)'),'5km에는 지난주 범위 거절');
+select public.runner_ranking('five_k','all') as five_k \gset
+select pg_temp.assert_true(exists(select 1
+  from jsonb_array_elements(:'five_k'::jsonb->'entries') e
+  where e @> '{"is_me":true,"score":1500000000}'::jsonb
+    and (e->>'recorded_on')::date=((now()-interval '23 days') at time zone 'Asia/Seoul')::date),
+  '5km 최고 기록의 날짜는 선택된 본인 러닝의 날짜');
+select pg_temp.assert_true(not exists(select 1
+  from jsonb_array_elements(:'five_k'::jsonb->'entries') e
+  where e->>'is_me'='false' and e ? 'recorded_on'),'타인의 5km 달성 날짜는 공개하지 않음');
 rollback;

@@ -26,8 +26,26 @@ WeeklyRanking result(
   ],
 }, category: category);
 
-class _Service implements FilteredRankingService {
+class _Service implements PeriodRankingService {
   Completer<WeeklyRanking>? pending;
+  WeeklyRanking? response;
+  final periods = <RankingPeriod>[];
+  Completer<WeeklyRanking>? previousPending;
+
+  @override
+  Future<WeeklyRanking> loadRankingForPeriod(
+    RankingCategory category,
+    RankingAudience audience,
+    RankingPeriod period,
+  ) async {
+    periods.add(period);
+    if (period == RankingPeriod.previous) {
+      requests.add((category, audience));
+      if (previousPending case final request?) return request.future;
+    }
+    return loadRanking(category, audience);
+  }
+
   final requests = <(RankingCategory, RankingAudience)>[];
   @override
   bool get isCurrentOwner => true;
@@ -43,11 +61,12 @@ class _Service implements FilteredRankingService {
     if (category == RankingCategory.distance && pending != null) {
       return pending!.future;
     }
-    return result(
-      category,
-      '새 순위',
-      category == RankingCategory.longest ? 1200 : 1500000000,
-    );
+    return response ??
+        result(
+          category,
+          audience == RankingAudience.all ? '전체 러너' : '친구 러너',
+          category == RankingCategory.longest ? 1200 : 1500000000,
+        );
   }
 }
 
@@ -95,14 +114,15 @@ void main() {
       RankingCategory.longest,
       RankingAudience.all,
     ));
-    await tester.tap(find.byTooltip('랭킹 대상 선택'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<RankingAudience>, '친구'));
+    expect(find.text('전체 러너'), findsOneWidget);
+    await tester.tap(find.text('친구'));
     await tester.pumpAndSettle();
     expect(service.requests.last, (
       RankingCategory.longest,
       RankingAudience.friends,
     ));
+    expect(find.text('전체 러너'), findsNothing);
+    expect(find.text('친구 러너'), findsOneWidget);
     await tester.tap(find.text('5km 기록'));
     await tester.pumpAndSettle();
     expect(service.requests.last, (
@@ -111,6 +131,110 @@ void main() {
     ));
     expect(find.text('25:00'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('상위 목록 밖에 있는 내 순위는 한 번만 표시합니다', (tester) async {
+    final service = _Service()
+      ..response = WeeklyRanking.fromJson({
+        'can_interact': true,
+        'week_started_at': '2026-11-02T00:00:00+09:00',
+        'entries': [
+          {'rank': 1, 'nickname': '선두', 'score': 32000, 'is_me': false},
+          {'rank': 12345, 'nickname': '내 기록', 'score': 300, 'is_me': true},
+        ],
+      });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FriendRanking(service: service)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('내 순위'), findsOneWidget);
+    expect(find.text('전체 12345위'), findsOneWidget);
+    expect(find.text('선두'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('내 순위')).dy,
+      lessThan(tester.getTopLeft(find.text('선두')).dy),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('친구가 있으면 친구가 기본이고 5km로 바꾸면 기간 선택을 숨깁니다', (tester) async {
+    final service = _Service();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FriendRanking(service: service, hasFriends: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.requests.last, (
+      RankingCategory.distance,
+      RankingAudience.friends,
+    ));
+    await tester.tap(find.text('지난주'));
+    await tester.pumpAndSettle();
+    expect(service.periods.last, RankingPeriod.previous);
+    await tester.tap(find.text('5km 기록'));
+    await tester.pumpAndSettle();
+    expect(service.periods.last, RankingPeriod.current);
+    expect(find.text('지난주'), findsNothing);
+    expect(find.text('5km 최고 기록 · 전체 기간'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('지난주 날짜와 내 거리, 순위를 표시합니다', (tester) async {
+    final service = _Service()..previousPending = Completer<WeeklyRanking>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FriendRanking(service: service)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지난주'));
+    await tester.pump();
+    service.previousPending!.complete(
+      WeeklyRanking.fromJson({
+        'can_interact': true,
+        'week_started_at': '2026-11-29T15:00:00Z',
+        'entries': [
+          {'rank': 1, 'nickname': '내 기록', 'score': 12400, 'is_me': true},
+        ],
+      }, period: RankingPeriod.previous),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('11.30~12.06 · 한국 시간'), findsOneWidget);
+    expect(find.text('내 순위'), findsOneWidget);
+    expect(find.text('전체 1위'), findsOneWidget);
+    expect(find.text('지난주 누적 거리'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('5km 요약에서 본인의 최고 기록 달성일을 표시합니다', (tester) async {
+    final service = _Service();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FriendRanking(service: service)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    service.response = WeeklyRanking.fromJson({
+      'can_interact': true,
+      'week_started_at': '2026-11-29T15:00:00Z',
+      'entries': [
+        {
+          'rank': 1,
+          'nickname': '내 기록',
+          'score': 1500000000,
+          'is_me': true,
+          'recorded_on': '2026-11-16',
+        },
+      ],
+    }, category: RankingCategory.fiveK);
+    await tester.tap(find.text('5km 기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 5km 최고 기록'), findsOneWidget);
+    expect(find.text('2026년 11월 16일 달성'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

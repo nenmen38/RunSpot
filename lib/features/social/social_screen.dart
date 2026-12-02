@@ -450,7 +450,11 @@ class _SocialScreenState extends State<SocialScreen>
                   controller: _friends,
                   blockService: widget.blockService,
                 ),
-                FriendRanking(service: _ranking, revision: _friends.revision),
+                FriendRanking(
+                  service: _ranking,
+                  revision: _friends.revision,
+                  hasFriends: _friends.friends.isNotEmpty,
+                ),
               ],
             ),
           ),
