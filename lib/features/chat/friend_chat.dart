@@ -674,6 +674,7 @@ class _FriendChatViewState extends State<FriendChatView>
                         onReply: row['kind'] == 'deleted'
                             ? null
                             : () => _startReply(row),
+                        standaloneCard: row['kind'] == 'run',
                         content: switch (row['kind']) {
                           'photo' => FriendChatPhoto(
                             load: () => widget.service.photo(
@@ -683,7 +684,6 @@ class _FriendChatViewState extends State<FriendChatView>
                           ),
                           'run' => FriendChatRunCard(
                             summary: row['run_summary'] as Map,
-                            mine: row['sender_id'] == widget.service.ownerId,
                           ),
                           _ => null,
                         },

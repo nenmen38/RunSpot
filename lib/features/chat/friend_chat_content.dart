@@ -4,11 +4,12 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../shared/formatters/run_format.dart';
 import '../board/data/board_photo_service.dart';
 import '../run_history/data/run_record_service.dart';
 import '../run_history/models/run_record.dart';
-import '../run_history/widgets/run_record_details.dart';
+import 'friend_chat_run_card.dart';
+
+export 'friend_chat_run_card.dart';
 
 enum ChatAttachment { photo, run, character }
 
@@ -206,57 +207,6 @@ class _FriendChatPhotoState extends State<FriendChatPhoto> {
   );
 }
 
-String _runMetrics(int distance, int seconds) {
-  final metrics =
-      '${(distance / 1000).toStringAsFixed(2)} km · '
-      '${formatRunDuration(Duration(seconds: seconds))}';
-  if (distance <= 0 || seconds <= 0) return '$metrics · 평균 페이스 —';
-
-  final pace = (seconds * 1000 / distance).round();
-  return '$metrics · ${formatPaceDuration(Duration(seconds: pace))} /km';
-}
-
-class FriendChatRunCard extends StatelessWidget {
-  const FriendChatRunCard({
-    required this.summary,
-    required this.mine,
-    super.key,
-  });
-
-  final Map<dynamic, dynamic> summary;
-  final bool mine;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = mine ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.directions_run_rounded, color: color, size: 20),
-            const SizedBox(width: 4),
-            Text(
-              '달리기 기록',
-              style: TextStyle(color: color, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          _runMetrics(
-            summary['distance_m'] as int,
-            summary['duration_sec'] as int,
-          ),
-          style: TextStyle(color: color),
-        ),
-      ],
-    );
-  }
-}
-
 Future<String?> pickFriendChatRun(BuildContext context, SupabaseClient client) {
   final service = SupabaseRunRecordService(client);
   return showModalBottomSheet<String>(
@@ -318,7 +268,7 @@ class _RunPickerState extends State<_RunPicker> {
         children: [
           ListTile(
             title: const Text('기록 자랑하기'),
-            subtitle: const Text('거리, 시간, 평균 페이스를 공유합니다.'),
+            subtitle: const Text('날짜, 거리, 시간, 평균 페이스와 기록된 기온을 공유합니다.'),
             trailing: TextButton(
               onPressed: _selected == null
                   ? null
@@ -328,6 +278,7 @@ class _RunPickerState extends State<_RunPicker> {
           ),
           Expanded(
             child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
               itemCount: _records.length + 1,
               itemBuilder: (context, index) {
                 if (index == _records.length) {
@@ -345,18 +296,15 @@ class _RunPickerState extends State<_RunPicker> {
                       : const SizedBox.shrink();
                 }
                 final record = _records[index];
-                return ListTile(
-                  selected: _selected?.id == record.id,
-                  leading: Icon(
-                    _selected?.id == record.id
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Center(
+                    child: FriendChatRunCard(
+                      summary: FriendChatRunCard.preview(record),
+                      selected: _selected?.id == record.id,
+                      onSelect: () => setState(() => _selected = record),
+                    ),
                   ),
-                  title: Text(formatRunDate(record.startedAt)),
-                  subtitle: Text(
-                    _runMetrics(record.distanceMeters, record.durationSeconds),
-                  ),
-                  onTap: () => setState(() => _selected = record),
                 );
               },
             ),

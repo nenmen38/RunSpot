@@ -25,8 +25,12 @@ update public.profiles set nickname='첨부검증'||right(id::text,3),visibility
   where id in (:'alice',:'bob',:'third');
 insert into public.friendships(user_low,user_high,requested_by,status) values
   (:'alice',:'bob',:'alice','accepted'),(:'alice',:'third',:'alice','accepted');
-insert into public.runs(id,user_id,client_run_id,started_at,ended_at,distance_m,duration_sec)
-values(:'run',:'alice',:'run',now()-interval '30 min',now(),5000,1500);
+insert into public.runs(
+  id,user_id,client_run_id,started_at,ended_at,distance_m,duration_sec,
+  temperature_c,temperature_observed_at
+)
+values(:'run',:'alice',:'run','2026-11-15 15:00:00+00','2026-11-15 15:30:00+00',
+  5000,1500,-2.5,'2026-11-15 15:25:00+00');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub',:'alice',true);
@@ -38,8 +42,8 @@ select pg_temp.check_attachments(pg_temp.denied(format(
   'select public.friend_chat_send_content(%L,%L,%L,%s,null,null)',:'third','다른 채팅 답장',:'run_request',:photo_id),'22023'),'다른 대화의 메시지에 답장할 수 없음');
 select public.friend_chat_send_content(:'bob',null,:'run_request',:photo_id,null,:'run');
 select pg_temp.check_attachments(
-  public.friend_chat_read(:'bob')->0->'run_summary'='{"distance_m":5000,"duration_sec":1500}'::jsonb,
-  '달리기 공유에는 거리와 시간만 포함');
+  public.friend_chat_read(:'bob')->0->'run_summary'='{"distance_m":5000,"duration_sec":1500,"run_date":"2026-11-16","temperature_c":-2.5}'::jsonb,
+  '공유 요약에는 날짜와 기록 기온을 포함하고 원본 식별자와 정확한 시각은 제외');
 select pg_temp.check_attachments(public.friend_chat_read(:'bob')->0->>'reply_preview'='사진','답장 미리보기');
 select pg_temp.check_attachments(not ((public.friend_chat_read(:'bob')->1) ? 'photo'),'목록에서 사진 바이트 제외');
 
@@ -54,6 +58,9 @@ select pg_temp.check_attachments(public.friend_chat_photo(:'alice',:photo_id)=:'
 select pg_temp.check_attachments(pg_temp.denied(format(
   'select public.friend_chat_delete(%L,%s)',:'alice',:photo_id)),'받은 메시지 삭제 차단');
 select pg_temp.check_attachments(public.friend_chat_unread_total()=2,'사진과 기록이 안 읽은 개수에 포함');
+select pg_temp.check_attachments(
+  public.friend_chat_read(:'alice')->0->'run_summary'->>'run_date'='2026-11-16',
+  '받은 친구도 러닝 날짜를 읽을 수 있음');
 
 select set_config('request.jwt.claim.sub',:'alice',true);
 select public.friend_chat_delete(:'bob',:photo_id);

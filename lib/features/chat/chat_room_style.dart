@@ -46,6 +46,7 @@ class ChatMessageBubble extends StatelessWidget {
     this.showName = false,
     this.replyPreview,
     this.content,
+    this.standaloneCard = false,
     this.onLongPress,
     this.onReply,
     this.bubble,
@@ -69,6 +70,7 @@ class ChatMessageBubble extends StatelessWidget {
   final bool showName;
   final String? replyPreview;
   final Widget? content;
+  final bool standaloneCard;
   final VoidCallback? onLongPress;
   final VoidCallback? onReply;
 
@@ -91,7 +93,7 @@ class ChatMessageBubble extends StatelessWidget {
         ? '1'
         : null;
     final themed = bubbleDecoration(bubble);
-    final foreground = mine || themed != null
+    final foreground = !standaloneCard && (mine || themed != null)
         ? Colors.white
         : theme.colorScheme.onSurface;
     const corner = Radius.circular(18);
@@ -100,25 +102,29 @@ class ChatMessageBubble extends StatelessWidget {
     final message = GestureDetector(
       onLongPress: onLongPress,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: themed != null
-              ? themed.color
-              : mine
-              ? AppColors.blueDark
-              : theme.colorScheme.surface,
-          gradient: themed?.gradient,
-          border: mine || themed != null
-              ? null
-              : Border.all(color: theme.colorScheme.outlineVariant),
-          borderRadius: BorderRadius.only(
-            topLeft: mine ? corner : groupedCorner,
-            topRight: mine ? groupedCorner : corner,
-            bottomLeft: corner,
-            bottomRight: corner,
-          ),
-        ),
+        decoration: standaloneCard
+            ? const BoxDecoration()
+            : BoxDecoration(
+                color: themed != null
+                    ? themed.color
+                    : mine
+                    ? AppColors.blueDark
+                    : theme.colorScheme.surface,
+                gradient: themed?.gradient,
+                border: mine || themed != null
+                    ? null
+                    : Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.only(
+                  topLeft: mine ? corner : groupedCorner,
+                  topRight: mine ? groupedCorner : corner,
+                  bottomLeft: corner,
+                  bottomRight: corner,
+                ),
+              ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: standaloneCard
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,12 +132,28 @@ class ChatMessageBubble extends StatelessWidget {
               if (replyPreview case final preview?)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '↪ $preview',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: foreground.withValues(alpha: .8),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: standaloneCard
+                          ? theme.colorScheme.surfaceContainerHigh
+                          : null,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: standaloneCard
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            )
+                          : EdgeInsets.zero,
+                      child: Text(
+                        '↪ $preview',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: foreground.withValues(alpha: .8),
+                        ),
+                      ),
                     ),
                   ),
                 ),

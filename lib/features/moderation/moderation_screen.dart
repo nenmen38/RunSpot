@@ -264,7 +264,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
             if (evidence['title'] != null) Text(evidence['title'].toString()),
             if (evidence['body'] != null) Text(evidence['body'].toString()),
             if (evidence['run_summary'] case final Map summary)
-              FriendChatRunCard(summary: summary, mine: false),
+              FriendChatRunCard(summary: summary),
             if (row['has_photo'] == true)
               FriendChatPhoto(
                 key: ValueKey(row['id']),

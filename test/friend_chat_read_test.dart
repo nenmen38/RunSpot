@@ -151,14 +151,54 @@ void main() {
         home: Scaffold(
           body: FriendChatRunCard(
             summary: {'distance_m': 0, 'duration_sec': 42},
-            mine: false,
           ),
         ),
       ),
     );
 
-    expect(find.text('0.00 km · 00:42 · 평균 페이스 —'), findsOneWidget);
+    expect(find.text('0.00 km'), findsOneWidget);
+    expect(find.text('00:42'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.byIcon(Icons.thermostat_rounded), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('좁은 화면의 큰 글자에서도 카드를 골라 날짜와 기온을 읽을 수 있습니다', (tester) async {
+    var selected = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: ListView(
+                children: [
+                  Center(
+                    child: SizedBox(
+                      width: 210,
+                      child: FriendChatRunCard(
+                        summary: const {
+                          'distance_m': 12345,
+                          'duration_sec': 3670,
+                          'run_date': '2026-12-03',
+                          'temperature_c': 0,
+                        },
+                        onSelect: () => selected = true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('2026년 12월 3일'), findsOneWidget);
+    expect(find.text('0.0 °C'), findsOneWidget);
+    await tester.tap(find.text('12.35 km'));
+    expect(selected, isTrue);
   });
 
   testWidgets('말풍선을 왼쪽으로 밀면 답장 대상이 표시되고 입력창이 열립니다', (tester) async {
@@ -248,7 +288,12 @@ void main() {
         {
           ...message(1, 'friend'),
           'kind': 'run',
-          'run_summary': {'distance_m': 5000, 'duration_sec': 1500},
+          'run_summary': {
+            'distance_m': 5000,
+            'duration_sec': 1500,
+            'run_date': '2026-12-03',
+            'temperature_c': -2.5,
+          },
         },
       ];
     await tester.pumpWidget(
@@ -260,6 +305,17 @@ void main() {
     expect(find.text('달리기 기록'), findsOneWidget);
     expect(find.textContaining('5.00 km'), findsOneWidget);
     expect(find.textContaining('5’00” /km'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(FriendChatRunCard),
+        matching: find.text('2026년 12월 3일'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('-2.5 °C'), findsOneWidget);
+    await tester.longPress(find.text('달리기 기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('답장'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
