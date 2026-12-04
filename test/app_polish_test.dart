@@ -135,6 +135,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('홈 아래 판 손잡이를 내리면 지도가 커지고 러닝 시작은 그대로 보입니다', (tester) async {
+    await shell(tester);
+    final handle = find.byKey(const ValueKey('home-sheet-handle'));
+    final before = tester.getTopLeft(handle).dy;
+    expect(find.text('주변 러너'), findsOneWidget);
+    // 아래로 빠르게 끌어 내리면 가장 작은 판(러닝 버튼만)으로 붙습니다.
+    await tester.fling(handle, const Offset(0, 300), 1500);
+    await tester.pumpAndSettle();
+    final after = tester.getTopLeft(handle).dy;
+    expect(after, greaterThan(before + 100));
+    expect(find.text('주변 러너'), findsNothing);
+    expect(find.text('러닝 시작'), findsOneWidget);
+    // 손잡이를 누르면 반쯤 다시 펼쳐집니다.
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(handle).dy, lessThan(after - 50));
+    expect(find.text('주변 러너'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('아래로 당기면 화면을 새로 만들어 다시 불러옵니다', (tester) async {
     var inits = 0;
     var refreshed = 0;

@@ -114,6 +114,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _map = RunMapController();
   final _mapScrollController = ScrollController();
 
+  /// 아래 판의 높이(px)입니다. null이면 처음처럼 가장 높게, 작으면 러닝 버튼만 보입니다.
+  double? _sheetHeight;
+  bool _sheetDragging = false;
+  final _runControlsKey = GlobalKey();
+  final _sheetKey = GlobalKey();
+
+  /// 손을 떼면 가장 가까운(빠르게 밀었으면 그 방향의) 높이로 붙습니다: 작게 · 반 · 크게.
+  void _snapSheet(double velocity, List<double> allStops) {
+    var stops = allStops;
+    final current = _sheetHeight ?? stops.last;
+    // 내용이 반 높이보다 짧으면 '반'과 '크게'가 같아 보이므로, 보이는 높이까지만 멈춤 자리로 씁니다.
+    final shown = _sheetKey.currentContext?.size?.height ?? stops.last;
+    stops = [
+      for (final h in stops)
+        if (h <= shown + 1 || h == stops.first) h,
+    ];
+    double target;
+    if (velocity.abs() > 400) {
+      target = velocity > 0
+          ? stops.lastWhere((h) => h < current - 1, orElse: () => stops.first)
+          : stops.firstWhere((h) => h > current + 1, orElse: () => stops.last);
+    } else {
+      target = stops.reduce(
+        (a, b) => (a - current).abs() <= (b - current).abs() ? a : b,
+      );
+    }
+    setState(() {
+      _sheetDragging = false;
+      _sheetHeight = target;
+    });
+  }
+
   // 친구와 합쳐지는 오라의 거리 판정과 현재 상태입니다.
   final _crew = CrewAuraTracker();
   CrewAuraState? _aura;
@@ -934,187 +966,336 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           // 넓은 화면에서는 지도는 끝까지 보여주고 아래 정보와 버튼만 읽기 좋은 폭으로 둡니다.
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: height * (state.runSession == null ? 0.62 : 0.8),
-            ),
-            child: SingleChildScrollView(
-              controller: _mapScrollController,
-              child: Column(
+          // 위쪽 손잡이를 끌어 판을 내리면 지도가 커집니다(네이버 지도처럼 작게·반·크게).
+          Builder(
+            builder: (context) {
+              final full = height * (state.runSession == null ? 0.62 : 0.8);
+              final stops = [height * 0.12, height * 0.36, full];
+              final sheet = (_sheetHeight ?? full).clamp(stops.first, full);
+              final compact = sheet < height * 0.2;
+              void toggle() => setState(
+                () => _sheetHeight = compact ? stops[1] : stops.first,
+              );
+              return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.conditionsController != null)
-                    ColoredBox(
-                      color: AppColors.surface,
-                      child: ReadableWidth(
-                        child: ConditionsPanel(
-                          controller: widget.conditionsController!,
-                        ),
+                  Semantics(
+                    button: true,
+                    label: compact ? '아래 판 펼치기' : '지도 크게 보기',
+                    child: GestureDetector(
+                      key: const ValueKey('home-sheet-handle'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: toggle,
+                      // 내용이 짧으면 실제 보이는 높이에서 시작해야 손가락을 바로 따라옵니다.
+                      onVerticalDragStart: (_) => setState(() {
+                        _sheetDragging = true;
+                        _sheetHeight = compact
+                            ? stops.first
+                            : _sheetKey.currentContext?.size?.height ?? sheet;
+                      }),
+                      onVerticalDragUpdate: (details) => setState(
+                        () => _sheetHeight =
+                            ((_sheetHeight ?? sheet) - details.delta.dy).clamp(
+                              stops.first,
+                              full,
+                            ),
                       ),
-                    ),
-                  Material(
-                    color: AppColors.surface,
-                    child: ReadableWidth(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        '주변 러너',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      Text(
-                                        state.canViewNearby &&
-                                                state.nearbyLoaded
-                                            ? '${state.runners.length}명 · 내 위치 ${state.sharing ? '공유 중' : '비공개'}'
-                                            : '내 위치 ${state.sharing ? '공유 중' : '비공개'}',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (state.changingSharing)
-                                  const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                              ],
+                      onVerticalDragEnd: (details) =>
+                          _snapSheet(details.primaryVelocity ?? 0, stops),
+                      child: Container(
+                        width: double.infinity,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(18),
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 8,
+                              offset: Offset(0, -2),
                             ),
-                            if (state.canViewNearby &&
-                                !state.nearbyLoaded &&
-                                state.nearbyError == null)
-                              const Text('주변 러너 확인 중'),
-                            if (state.nearbyError != null)
-                              Text(
-                                state.nearbyError!,
-                                style: const TextStyle(color: Colors.red),
-                              ),
-                            if (state.sharingError != null)
-                              Text(
-                                state.sharingError!,
-                                style: const TextStyle(color: Colors.red),
-                              ),
-                            if (groups?.error case final error?)
-                              Text(
-                                error,
-                                style: const TextStyle(color: Colors.red),
-                              ),
-                            if (state.recoveredRun)
-                              Text(
-                                state.runSession?.isFinished == true
-                                    ? '종료한 러닝을 복구했습니다. 저장을 다시 시도해 주세요.'
-                                    : '이전 러닝을 일시 정지 상태로 복구했습니다. 앱이 종료된 동안의 거리와 시간은 포함하지 않습니다.',
-                              ),
-                            if (state.runHistory.service
-                                case SupabaseRunRecordService(:final client)
-                                when state.runSession == null) ...[
-                              const SizedBox(height: 10),
-                              Material(
-                                color: AppColors.bg,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: BorderSide(color: AppColors.line),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: Column(
-                                  children: [
-                                    CourseGuideButton(
-                                      service: SupabaseCourseService(client),
-                                    ),
-                                    Divider(
-                                      height: 1,
-                                      thickness: 1,
-                                      indent: 12,
-                                      endIndent: 12,
-                                      color: AppColors.line,
-                                    ),
-                                    RunVisibilityButton(
-                                      controller: state,
-                                      client: client,
-                                      active: widget.isActive,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            RunControls(
-                              controller: state,
-                              busy: _endingRun,
-                              onFinish: _finishRun,
-                              active: widget.isActive,
-                              trainingClient:
-                                  switch (state.runHistory.service) {
-                                    SupabaseRunRecordService(:final client) =>
-                                      client,
-                                    _ => null,
-                                  },
-                            ),
-                            if (state.runHistory.service
-                                case SupabaseRunRecordService(:final client)
-                                when state.runSession == null &&
-                                    widget.isActive)
-                              // 러닝 시작 버튼 아래는 접고 펼 수 있습니다(상태는 기기에 저장).
-                              ListenableBuilder(
-                                listenable: ProfileSections.instance,
-                                builder: (context, _) => Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            '동네 탐색',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleSmall,
-                                          ),
-                                        ),
-                                        const SectionToggle(
-                                          section: ProfileSection.homeExplore,
-                                          label: '동네 탐색',
-                                        ),
-                                      ],
-                                    ),
-                                    Collapsible(
-                                      open: ProfileSections.instance.isOpen(
-                                        ProfileSection.homeExplore,
-                                      ),
-                                      child: NeighborhoodDiscovery(
-                                        key: ValueKey(
-                                          client.auth.currentUser?.id,
-                                        ),
-                                        client: client,
-                                        crews: widget.crewController,
-                                        onSelectCourse: _previewCrewCourse,
-                                        onOpenGroup: _openMeetupGroup,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                           ],
+                        ),
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: 40,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: AppColors.line,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  AnimatedContainer(
+                    key: _sheetKey,
+                    duration: _sheetDragging
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    constraints: BoxConstraints(
+                      maxHeight: compact ? full : sheet,
+                    ),
+                    child: compact
+                        // 가장 작을 때도 러닝 시작·기록 판은 늘 보입니다.
+                        // (ReadableWidth가 높이를 꽉 채우지 않도록 스크롤 없는 스크롤 뷰에 둡니다.)
+                        ? SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: Material(
+                              color: AppColors.surface,
+                              child: ReadableWidth(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    8,
+                                  ),
+                                  child: RunControls(
+                                    key: _runControlsKey,
+                                    controller: state,
+                                    busy: _endingRun,
+                                    onFinish: _finishRun,
+                                    active: widget.isActive,
+                                    trainingClient: switch (state
+                                        .runHistory
+                                        .service) {
+                                      SupabaseRunRecordService(:final client) =>
+                                        client,
+                                      _ => null,
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            controller: _mapScrollController,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (widget.conditionsController != null)
+                                  ColoredBox(
+                                    color: AppColors.surface,
+                                    child: ReadableWidth(
+                                      child: ConditionsPanel(
+                                        controller:
+                                            widget.conditionsController!,
+                                      ),
+                                    ),
+                                  ),
+                                Material(
+                                  color: AppColors.surface,
+                                  child: ReadableWidth(
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        6,
+                                        16,
+                                        8,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Text(
+                                                      '주변 러너',
+                                                      style: TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      state.canViewNearby &&
+                                                              state.nearbyLoaded
+                                                          ? '${state.runners.length}명 · 내 위치 ${state.sharing ? '공유 중' : '비공개'}'
+                                                          : '내 위치 ${state.sharing ? '공유 중' : '비공개'}',
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              if (state.changingSharing)
+                                                const SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                ),
+                                            ],
+                                          ),
+                                          if (state.canViewNearby &&
+                                              !state.nearbyLoaded &&
+                                              state.nearbyError == null)
+                                            const Text('주변 러너 확인 중'),
+                                          if (state.nearbyError != null)
+                                            Text(
+                                              state.nearbyError!,
+                                              style: const TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          if (state.sharingError != null)
+                                            Text(
+                                              state.sharingError!,
+                                              style: const TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          if (groups?.error case final error?)
+                                            Text(
+                                              error,
+                                              style: const TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          if (state.recoveredRun)
+                                            Text(
+                                              state.runSession?.isFinished ==
+                                                      true
+                                                  ? '종료한 러닝을 복구했습니다. 저장을 다시 시도해 주세요.'
+                                                  : '이전 러닝을 일시 정지 상태로 복구했습니다. 앱이 종료된 동안의 거리와 시간은 포함하지 않습니다.',
+                                            ),
+                                          if (state.runHistory.service
+                                              case SupabaseRunRecordService(
+                                                :final client,
+                                              )
+                                              when state.runSession ==
+                                                  null) ...[
+                                            const SizedBox(height: 10),
+                                            Material(
+                                              color: AppColors.bg,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                side: BorderSide(
+                                                  color: AppColors.line,
+                                                ),
+                                              ),
+                                              clipBehavior: Clip.antiAlias,
+                                              child: Column(
+                                                children: [
+                                                  CourseGuideButton(
+                                                    service:
+                                                        SupabaseCourseService(
+                                                          client,
+                                                        ),
+                                                  ),
+                                                  Divider(
+                                                    height: 1,
+                                                    thickness: 1,
+                                                    indent: 12,
+                                                    endIndent: 12,
+                                                    color: AppColors.line,
+                                                  ),
+                                                  RunVisibilityButton(
+                                                    controller: state,
+                                                    client: client,
+                                                    active: widget.isActive,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                          RunControls(
+                                            key: _runControlsKey,
+                                            controller: state,
+                                            busy: _endingRun,
+                                            onFinish: _finishRun,
+                                            active: widget.isActive,
+                                            trainingClient: switch (state
+                                                .runHistory
+                                                .service) {
+                                              SupabaseRunRecordService(
+                                                :final client,
+                                              ) =>
+                                                client,
+                                              _ => null,
+                                            },
+                                          ),
+                                          if (state.runHistory.service
+                                              case SupabaseRunRecordService(
+                                                :final client,
+                                              )
+                                              when state.runSession == null &&
+                                                  widget.isActive)
+                                            // 러닝 시작 버튼 아래는 접고 펼 수 있습니다(상태는 기기에 저장).
+                                            ListenableBuilder(
+                                              listenable:
+                                                  ProfileSections.instance,
+                                              builder: (context, _) => Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      const SizedBox(width: 4),
+                                                      Expanded(
+                                                        child: Text(
+                                                          '동네 탐색',
+                                                          style:
+                                                              Theme.of(context)
+                                                                  .textTheme
+                                                                  .titleSmall,
+                                                        ),
+                                                      ),
+                                                      const SectionToggle(
+                                                        section: ProfileSection
+                                                            .homeExplore,
+                                                        label: '동네 탐색',
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  Collapsible(
+                                                    open: ProfileSections
+                                                        .instance
+                                                        .isOpen(
+                                                          ProfileSection
+                                                              .homeExplore,
+                                                        ),
+                                                    child: NeighborhoodDiscovery(
+                                                      key: ValueKey(
+                                                        client
+                                                            .auth
+                                                            .currentUser
+                                                            ?.id,
+                                                      ),
+                                                      client: client,
+                                                      crews:
+                                                          widget.crewController,
+                                                      onSelectCourse:
+                                                          _previewCrewCourse,
+                                                      onOpenGroup:
+                                                          _openMeetupGroup,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),
