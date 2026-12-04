@@ -156,6 +156,25 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('손잡이가 아니라 판 내용 어디를 잡고 끌어도 판이 내려가고 올라갑니다', (tester) async {
+    await shell(tester);
+    final handle = find.byKey(const ValueKey('home-sheet-handle'));
+    final before = tester.getTopLeft(handle).dy;
+    // 내용(주변 러너 글자)을 잡고 아래로 내립니다.
+    await tester.fling(find.text('주변 러너'), const Offset(0, 300), 1500);
+    await tester.pumpAndSettle();
+    final small = tester.getTopLeft(handle).dy;
+    expect(small, greaterThan(before + 100));
+    expect(find.text('러닝 시작'), findsOneWidget);
+    // 남은 러닝 버튼 근처를 잡고 위로 올리면 다시 펼쳐집니다.
+    await tester.fling(find.text('러닝 시작'), const Offset(0, -400), 1500);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(handle).dy, lessThan(small - 50));
+    expect(find.text('주변 러너'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('아래로 당기면 화면을 새로 만들어 다시 불러옵니다', (tester) async {
     var inits = 0;
     var refreshed = 0;

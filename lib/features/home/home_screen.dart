@@ -117,19 +117,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 아래 판의 높이(px)입니다. null이면 처음처럼 가장 높게, 작으면 러닝 버튼만 보입니다.
   double? _sheetHeight;
   bool _sheetDragging = false;
+
+  /// 끝까지 펼친 판의 내용 맨 위에서 아래로 당겨 판을 내리는 중인지입니다.
+  bool _sheetPulledFromContent = false;
   final _runControlsKey = GlobalKey();
   final _sheetKey = GlobalKey();
+  final _sheetContentKey = GlobalKey();
+
+  /// 판 내용의 원래 높이(마지막으로 잰 값)입니다. 내용이 짧으면 그보다 높은 멈춤 자리는 쓰지 않습니다.
+  double? _sheetContentHeight;
 
   /// 손을 떼면 가장 가까운(빠르게 밀었으면 그 방향의) 높이로 붙습니다: 작게 · 반 · 크게.
   void _snapSheet(double velocity, List<double> allStops) {
     var stops = allStops;
     final current = _sheetHeight ?? stops.last;
-    // 내용이 반 높이보다 짧으면 '반'과 '크게'가 같아 보이므로, 보이는 높이까지만 멈춤 자리로 씁니다.
-    final shown = _sheetKey.currentContext?.size?.height ?? stops.last;
-    stops = [
-      for (final h in stops)
-        if (h <= shown + 1 || h == stops.first) h,
-    ];
+    // 내용이 반 높이보다 짧으면 '반'과 '크게'가 같아 보이므로, 내용 높이에서 멈춤 자리를 자릅니다.
+    final natural =
+        _sheetContentKey.currentContext?.size?.height ?? _sheetContentHeight;
+    if (natural != null) {
+      _sheetContentHeight = natural;
+      final cap = natural > stops.first ? natural : stops.first;
+      stops = {for (final h in stops) h < cap ? h : cap}.toList()..sort();
+    }
     double target;
     if (velocity.abs() > 400) {
       target = velocity > 0
@@ -973,327 +982,376 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               final stops = [height * 0.12, height * 0.36, full];
               final sheet = (_sheetHeight ?? full).clamp(stops.first, full);
               final compact = sheet < height * 0.2;
+              final atFull = sheet >= full - 1;
               void toggle() => setState(
                 () => _sheetHeight = compact ? stops[1] : stops.first,
               );
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Semantics(
-                    button: true,
-                    label: compact ? '아래 판 펼치기' : '지도 크게 보기',
-                    child: GestureDetector(
-                      key: const ValueKey('home-sheet-handle'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: toggle,
-                      // 내용이 짧으면 실제 보이는 높이에서 시작해야 손가락을 바로 따라옵니다.
-                      onVerticalDragStart: (_) => setState(() {
-                        _sheetDragging = true;
-                        _sheetHeight = compact
-                            ? stops.first
-                            : _sheetKey.currentContext?.size?.height ?? sheet;
-                      }),
-                      onVerticalDragUpdate: (details) => setState(
-                        () => _sheetHeight =
-                            ((_sheetHeight ?? sheet) - details.delta.dy).clamp(
-                              stops.first,
-                              full,
-                            ),
-                      ),
-                      onVerticalDragEnd: (details) =>
-                          _snapSheet(details.primaryVelocity ?? 0, stops),
-                      child: Container(
-                        width: double.infinity,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(18),
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 8,
-                              offset: Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
+              void dragBy(double dy) => setState(() {
+                _sheetDragging = true;
+                _sheetHeight = ((_sheetHeight ?? sheet) - dy).clamp(
+                  stops.first,
+                  full,
+                );
+              });
+              // 판 어디를 잡고 끌어도 높이가 바뀝니다. 끝까지 펼쳤을 때는 내용이 먼저 스크롤되고,
+              // 내용 맨 위에서 더 당기면 판이 내려갑니다.
+              return GestureDetector(
+                key: const ValueKey('home-sheet'),
+                behavior: HitTestBehavior.translucent,
+                // 내용이 짧으면 실제 보이는 높이에서 시작해야 손가락을 바로 따라옵니다.
+                onVerticalDragStart: (_) => setState(() {
+                  _sheetDragging = true;
+                  _sheetHeight = compact
+                      ? stops.first
+                      : _sheetKey.currentContext?.size?.height ?? sheet;
+                }),
+                onVerticalDragUpdate: (details) => dragBy(details.delta.dy),
+                onVerticalDragEnd: (details) =>
+                    _snapSheet(details.primaryVelocity ?? 0, stops),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: compact ? '아래 판 펼치기' : '지도 크게 보기',
+                      child: GestureDetector(
+                        key: const ValueKey('home-sheet-handle'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: toggle,
                         child: Container(
-                          width: 40,
-                          height: 5,
+                          width: double.infinity,
+                          height: 24,
                           decoration: BoxDecoration(
-                            color: AppColors.line,
-                            borderRadius: BorderRadius.circular(9),
+                            color: AppColors.surface,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(18),
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x14000000),
+                                blurRadius: 8,
+                                offset: Offset(0, -2),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 40,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: AppColors.line,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  AnimatedContainer(
-                    key: _sheetKey,
-                    duration: _sheetDragging
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    constraints: BoxConstraints(
-                      maxHeight: compact ? full : sheet,
-                    ),
-                    child: compact
-                        // 가장 작을 때도 러닝 시작·기록 판은 늘 보입니다.
-                        // (ReadableWidth가 높이를 꽉 채우지 않도록 스크롤 없는 스크롤 뷰에 둡니다.)
-                        ? SingleChildScrollView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            child: Material(
-                              color: AppColors.surface,
-                              child: ReadableWidth(
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    8,
-                                  ),
-                                  child: RunControls(
-                                    key: _runControlsKey,
-                                    controller: state,
-                                    busy: _endingRun,
-                                    onFinish: _finishRun,
-                                    active: widget.isActive,
-                                    trainingClient: switch (state
-                                        .runHistory
-                                        .service) {
-                                      SupabaseRunRecordService(:final client) =>
-                                        client,
-                                      _ => null,
-                                    },
+                    AnimatedContainer(
+                      key: _sheetKey,
+                      duration: _sheetDragging
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      constraints: BoxConstraints(
+                        maxHeight: compact ? full : sheet,
+                      ),
+                      child: compact
+                          // 가장 작을 때도 러닝 시작·기록 판은 늘 보입니다.
+                          // (ReadableWidth가 높이를 꽉 채우지 않도록 스크롤 없는 스크롤 뷰에 둡니다.)
+                          ? SingleChildScrollView(
+                              physics: const NeverScrollableScrollPhysics(),
+                              child: Material(
+                                color: AppColors.surface,
+                                child: ReadableWidth(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      8,
+                                    ),
+                                    child: RunControls(
+                                      key: _runControlsKey,
+                                      controller: state,
+                                      busy: _endingRun,
+                                      onFinish: _finishRun,
+                                      active: widget.isActive,
+                                      trainingClient:
+                                          switch (state.runHistory.service) {
+                                            SupabaseRunRecordService(
+                                              :final client,
+                                            ) =>
+                                              client,
+                                            _ => null,
+                                          },
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          )
-                        : SingleChildScrollView(
-                            controller: _mapScrollController,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (widget.conditionsController != null)
-                                  ColoredBox(
-                                    color: AppColors.surface,
-                                    child: ReadableWidth(
-                                      child: ConditionsPanel(
-                                        controller:
-                                            widget.conditionsController!,
-                                      ),
-                                    ),
-                                  ),
-                                Material(
-                                  color: AppColors.surface,
-                                  child: ReadableWidth(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        6,
-                                        16,
-                                        8,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    const Text(
-                                                      '주변 러너',
-                                                      style: TextStyle(
-                                                        fontSize: 16,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
-                                                    ),
-                                                    Text(
-                                                      state.canViewNearby &&
-                                                              state.nearbyLoaded
-                                                          ? '${state.runners.length}명 · 내 위치 ${state.sharing ? '공유 중' : '비공개'}'
-                                                          : '내 위치 ${state.sharing ? '공유 중' : '비공개'}',
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (state.changingSharing)
-                                                const SizedBox(
-                                                  width: 20,
-                                                  height: 20,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                ),
-                                            ],
+                            )
+                          : NotificationListener<ScrollNotification>(
+                              onNotification: (notification) {
+                                // 내용 맨 위에서 아래로 더 당기면(넘친 만큼) 판을 내립니다.
+                                if (notification is OverscrollNotification &&
+                                    notification.dragDetails != null &&
+                                    notification.overscroll < 0) {
+                                  _sheetPulledFromContent = true;
+                                  dragBy(-notification.overscroll);
+                                } else if (notification
+                                        is ScrollEndNotification &&
+                                    _sheetPulledFromContent) {
+                                  _sheetPulledFromContent = false;
+                                  _snapSheet(
+                                    notification.dragDetails?.primaryVelocity ??
+                                        0,
+                                    stops,
+                                  );
+                                }
+                                return false;
+                              },
+                              child: SingleChildScrollView(
+                                controller: _mapScrollController,
+                                // 덜 펼쳤을 때는 내용 대신 판이 끌리도록 스크롤을 막습니다.
+                                physics: atFull || _sheetPulledFromContent
+                                    ? const ClampingScrollPhysics()
+                                    : const NeverScrollableScrollPhysics(),
+                                child: Column(
+                                  key: _sheetContentKey,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (widget.conditionsController != null)
+                                      ColoredBox(
+                                        color: AppColors.surface,
+                                        child: ReadableWidth(
+                                          child: ConditionsPanel(
+                                            controller:
+                                                widget.conditionsController!,
                                           ),
-                                          if (state.canViewNearby &&
-                                              !state.nearbyLoaded &&
-                                              state.nearbyError == null)
-                                            const Text('주변 러너 확인 중'),
-                                          if (state.nearbyError != null)
-                                            Text(
-                                              state.nearbyError!,
-                                              style: const TextStyle(
-                                                color: Colors.red,
-                                              ),
-                                            ),
-                                          if (state.sharingError != null)
-                                            Text(
-                                              state.sharingError!,
-                                              style: const TextStyle(
-                                                color: Colors.red,
-                                              ),
-                                            ),
-                                          if (groups?.error case final error?)
-                                            Text(
-                                              error,
-                                              style: const TextStyle(
-                                                color: Colors.red,
-                                              ),
-                                            ),
-                                          if (state.recoveredRun)
-                                            Text(
-                                              state.runSession?.isFinished ==
-                                                      true
-                                                  ? '종료한 러닝을 복구했습니다. 저장을 다시 시도해 주세요.'
-                                                  : '이전 러닝을 일시 정지 상태로 복구했습니다. 앱이 종료된 동안의 거리와 시간은 포함하지 않습니다.',
-                                            ),
-                                          if (state.runHistory.service
-                                              case SupabaseRunRecordService(
-                                                :final client,
-                                              )
-                                              when state.runSession ==
-                                                  null) ...[
-                                            const SizedBox(height: 10),
-                                            Material(
-                                              color: AppColors.bg,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                side: BorderSide(
-                                                  color: AppColors.line,
-                                                ),
-                                              ),
-                                              clipBehavior: Clip.antiAlias,
-                                              child: Column(
+                                        ),
+                                      ),
+                                    Material(
+                                      color: AppColors.surface,
+                                      child: ReadableWidth(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            6,
+                                            16,
+                                            8,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
                                                 children: [
-                                                  CourseGuideButton(
-                                                    service:
-                                                        SupabaseCourseService(
-                                                          client,
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        const Text(
+                                                          '주변 러너',
+                                                          style: TextStyle(
+                                                            fontSize: 16,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
                                                         ),
+                                                        Text(
+                                                          state.canViewNearby &&
+                                                                  state
+                                                                      .nearbyLoaded
+                                                              ? '${state.runners.length}명 · 내 위치 ${state.sharing ? '공유 중' : '비공개'}'
+                                                              : '내 위치 ${state.sharing ? '공유 중' : '비공개'}',
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                                  Divider(
-                                                    height: 1,
-                                                    thickness: 1,
-                                                    indent: 12,
-                                                    endIndent: 12,
-                                                    color: AppColors.line,
-                                                  ),
-                                                  RunVisibilityButton(
-                                                    controller: state,
-                                                    client: client,
-                                                    active: widget.isActive,
-                                                  ),
+                                                  if (state.changingSharing)
+                                                    const SizedBox(
+                                                      width: 20,
+                                                      height: 20,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                          ),
+                                                    ),
                                                 ],
                                               ),
-                                            ),
-                                          ],
-                                          RunControls(
-                                            key: _runControlsKey,
-                                            controller: state,
-                                            busy: _endingRun,
-                                            onFinish: _finishRun,
-                                            active: widget.isActive,
-                                            trainingClient: switch (state
-                                                .runHistory
-                                                .service) {
-                                              SupabaseRunRecordService(
-                                                :final client,
-                                              ) =>
-                                                client,
-                                              _ => null,
-                                            },
-                                          ),
-                                          if (state.runHistory.service
-                                              case SupabaseRunRecordService(
-                                                :final client,
-                                              )
-                                              when state.runSession == null &&
-                                                  widget.isActive)
-                                            // 러닝 시작 버튼 아래는 접고 펼 수 있습니다(상태는 기기에 저장).
-                                            ListenableBuilder(
-                                              listenable:
-                                                  ProfileSections.instance,
-                                              builder: (context, _) => Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  Row(
-                                                    children: [
-                                                      const SizedBox(width: 4),
-                                                      Expanded(
-                                                        child: Text(
-                                                          '동네 탐색',
-                                                          style:
-                                                              Theme.of(context)
-                                                                  .textTheme
-                                                                  .titleSmall,
+                                              if (state.canViewNearby &&
+                                                  !state.nearbyLoaded &&
+                                                  state.nearbyError == null)
+                                                const Text('주변 러너 확인 중'),
+                                              if (state.nearbyError != null)
+                                                Text(
+                                                  state.nearbyError!,
+                                                  style: const TextStyle(
+                                                    color: Colors.red,
+                                                  ),
+                                                ),
+                                              if (state.sharingError != null)
+                                                Text(
+                                                  state.sharingError!,
+                                                  style: const TextStyle(
+                                                    color: Colors.red,
+                                                  ),
+                                                ),
+                                              if (groups?.error
+                                                  case final error?)
+                                                Text(
+                                                  error,
+                                                  style: const TextStyle(
+                                                    color: Colors.red,
+                                                  ),
+                                                ),
+                                              if (state.recoveredRun)
+                                                Text(
+                                                  state
+                                                              .runSession
+                                                              ?.isFinished ==
+                                                          true
+                                                      ? '종료한 러닝을 복구했습니다. 저장을 다시 시도해 주세요.'
+                                                      : '이전 러닝을 일시 정지 상태로 복구했습니다. 앱이 종료된 동안의 거리와 시간은 포함하지 않습니다.',
+                                                ),
+                                              if (state.runHistory.service
+                                                  case SupabaseRunRecordService(
+                                                    :final client,
+                                                  )
+                                                  when state.runSession ==
+                                                      null) ...[
+                                                const SizedBox(height: 10),
+                                                Material(
+                                                  color: AppColors.bg,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
                                                         ),
+                                                    side: BorderSide(
+                                                      color: AppColors.line,
+                                                    ),
+                                                  ),
+                                                  clipBehavior: Clip.antiAlias,
+                                                  child: Column(
+                                                    children: [
+                                                      CourseGuideButton(
+                                                        service:
+                                                            SupabaseCourseService(
+                                                              client,
+                                                            ),
                                                       ),
-                                                      const SectionToggle(
-                                                        section: ProfileSection
-                                                            .homeExplore,
-                                                        label: '동네 탐색',
+                                                      Divider(
+                                                        height: 1,
+                                                        thickness: 1,
+                                                        indent: 12,
+                                                        endIndent: 12,
+                                                        color: AppColors.line,
+                                                      ),
+                                                      RunVisibilityButton(
+                                                        controller: state,
+                                                        client: client,
+                                                        active: widget.isActive,
                                                       ),
                                                     ],
                                                   ),
-                                                  Collapsible(
-                                                    open: ProfileSections
-                                                        .instance
-                                                        .isOpen(
-                                                          ProfileSection
-                                                              .homeExplore,
-                                                        ),
-                                                    child: NeighborhoodDiscovery(
-                                                      key: ValueKey(
-                                                        client
-                                                            .auth
-                                                            .currentUser
-                                                            ?.id,
-                                                      ),
-                                                      client: client,
-                                                      crews:
-                                                          widget.crewController,
-                                                      onSelectCourse:
-                                                          _previewCrewCourse,
-                                                      onOpenGroup:
-                                                          _openMeetupGroup,
-                                                    ),
-                                                  ),
-                                                ],
+                                                ),
+                                              ],
+                                              RunControls(
+                                                key: _runControlsKey,
+                                                controller: state,
+                                                busy: _endingRun,
+                                                onFinish: _finishRun,
+                                                active: widget.isActive,
+                                                trainingClient: switch (state
+                                                    .runHistory
+                                                    .service) {
+                                                  SupabaseRunRecordService(
+                                                    :final client,
+                                                  ) =>
+                                                    client,
+                                                  _ => null,
+                                                },
                                               ),
-                                            ),
-                                        ],
+                                              if (state.runHistory.service
+                                                  case SupabaseRunRecordService(
+                                                    :final client,
+                                                  )
+                                                  when state.runSession ==
+                                                          null &&
+                                                      widget.isActive)
+                                                // 러닝 시작 버튼 아래는 접고 펼 수 있습니다(상태는 기기에 저장).
+                                                ListenableBuilder(
+                                                  listenable:
+                                                      ProfileSections.instance,
+                                                  builder: (context, _) => Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .stretch,
+                                                    children: [
+                                                      Row(
+                                                        children: [
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          Expanded(
+                                                            child: Text(
+                                                              '동네 탐색',
+                                                              style:
+                                                                  Theme.of(
+                                                                        context,
+                                                                      )
+                                                                      .textTheme
+                                                                      .titleSmall,
+                                                            ),
+                                                          ),
+                                                          const SectionToggle(
+                                                            section:
+                                                                ProfileSection
+                                                                    .homeExplore,
+                                                            label: '동네 탐색',
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      Collapsible(
+                                                        open: ProfileSections
+                                                            .instance
+                                                            .isOpen(
+                                                              ProfileSection
+                                                                  .homeExplore,
+                                                            ),
+                                                        child: NeighborhoodDiscovery(
+                                                          key: ValueKey(
+                                                            client
+                                                                .auth
+                                                                .currentUser
+                                                                ?.id,
+                                                          ),
+                                                          client: client,
+                                                          crews: widget
+                                                              .crewController,
+                                                          onSelectCourse:
+                                                              _previewCrewCourse,
+                                                          onOpenGroup:
+                                                              _openMeetupGroup,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               );
             },
           ),
