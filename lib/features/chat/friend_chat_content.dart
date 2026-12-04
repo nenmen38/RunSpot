@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/formatters/run_format.dart';
 import '../board/data/board_photo_service.dart';
 import '../run_history/data/run_record_service.dart';
 import '../run_history/models/run_record.dart';
@@ -207,14 +208,22 @@ class _FriendChatPhotoState extends State<FriendChatPhoto> {
   );
 }
 
-Future<String?> pickFriendChatRun(BuildContext context, SupabaseClient client) {
-  final service = SupabaseRunRecordService(client);
-  return showModalBottomSheet<String>(
-    isScrollControlled: true,
-    context: context,
-    builder: (context) => _RunPicker(service: service),
-  );
-}
+Future<String?> pickFriendChatRun(
+  BuildContext context,
+  SupabaseClient client,
+) => pickFriendChatRunFrom(context, SupabaseRunRecordService(client));
+
+/// 내 러닝 기록 중 하나를 골라 그 ID를 돌려줍니다(고르지 않으면 null).
+Future<String?> pickFriendChatRunFrom(
+  BuildContext context,
+  RunRecordService service,
+) => showModalBottomSheet<String>(
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  context: context,
+  builder: (context) => _RunPicker(service: service),
+);
 
 class _RunPicker extends StatefulWidget {
   const _RunPicker({required this.service});
@@ -252,6 +261,8 @@ class _RunPickerState extends State<_RunPicker> {
         _records.addAll(page.where((record) => !record.hidden));
         _offset += page.length;
         _more = page.length == limit;
+        // 처음에는 가장 최근 기록을 골라 둡니다.
+        _selected ??= _records.firstOrNull;
       });
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -260,57 +271,258 @@ class _RunPickerState extends State<_RunPicker> {
     }
   }
 
+  static DateTime _localDay(RunRecord record) =>
+      record.startedAt.toUtc().add(const Duration(hours: 9));
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .68,
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    // 달별로 묶어 보여 줍니다.
+    final rows = <Widget>[];
+    String? month;
+    for (final record in _records) {
+      final day = _localDay(record);
+      final label = '${day.year}년 ${day.month}월';
+      if (label != month) {
+        month = label;
+        rows.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(4, rows.isEmpty ? 4 : 18, 4, 8),
+            child: Text(
+              label,
+              style: text.labelLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        );
+      }
+      rows.add(
+        _RunRow(
+          record: record,
+          day: day,
+          selected: _selected?.id == record.id,
+          onTap: () => setState(() => _selected = record),
+        ),
+      );
+    }
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .82,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            title: const Text('기록 자랑하기'),
-            subtitle: const Text('날짜, 거리, 시간, 평균 페이스와 기록된 기온을 공유합니다.'),
-            trailing: TextButton(
-              onPressed: _selected == null
-                  ? null
-                  : () => Navigator.pop(context, _selected!.id),
-              child: const Text('보내기'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '기록 자랑하기',
+                  style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '날짜, 거리, 시간, 평균 페이스와 기록된 기온을 공유합니다.',
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-              itemCount: _records.length + 1,
-              itemBuilder: (context, index) {
-                if (index == _records.length) {
-                  if (_loading) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (_more) {
-                    return TextButton(
-                      onPressed: _load,
-                      child: Text(_failed ? '다시 불러오기' : '이전 기록 더 보기'),
-                    );
-                  }
-                  return _records.isEmpty
-                      ? const Center(child: Text('공유할 기록이 없습니다.'))
-                      : const SizedBox.shrink();
-                }
-                final record = _records[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Center(
-                    child: FriendChatRunCard(
-                      summary: FriendChatRunCard.preview(record),
-                      selected: _selected?.id == record.id,
-                      onSelect: () => setState(() => _selected = record),
-                    ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              children: [
+                ...rows,
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_more || _failed)
+                  TextButton(
+                    onPressed: _load,
+                    child: Text(_failed ? '다시 불러오기' : '이전 기록 더 보기'),
+                  )
+                else if (_records.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Center(child: Text('공유할 기록이 없습니다.')),
                   ),
-                );
-              },
+              ],
             ),
           ),
+          // 고른 기록이 친구에게 이렇게 보여요 + 보내기.
+          if (_selected case final record?)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1A000000),
+                    blurRadius: 12,
+                    offset: Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '친구에게 이렇게 보여요',
+                      style: text.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // 목록이 넉넉히 보이도록 미리보기는 조금 작게 보여 줍니다.
+                    SizedBox(
+                      height: 172,
+                      child: FittedBox(
+                        child: FriendChatRunCard(
+                          key: ValueKey('run-preview-${record.id}'),
+                          summary: FriendChatRunCard.preview(record),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const ValueKey('send-run'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                      onPressed: () => Navigator.pop(context, record.id),
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                      label: const Text('이 기록 자랑하기'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// 고르기 목록의 기록 한 줄입니다: 날짜 · 거리 · 시간과 페이스.
+class _RunRow extends StatelessWidget {
+  const _RunRow({
+    required this.record,
+    required this.day,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final RunRecord record;
+  final DateTime day;
+  final bool selected;
+  final VoidCallback onTap;
+
+  static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final distance = record.distanceMeters;
+    final seconds = record.durationSeconds;
+    final pace = distance > 0 && seconds > 0
+        ? '${formatPaceDuration(Duration(seconds: (seconds * 1000 / distance).round()))} /km'
+        : '—';
+    final milestone = runMilestone(distance);
+    final color = selected ? scheme.primary : scheme.outlineVariant;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected
+            ? scheme.primaryContainer.withValues(alpha: 0.35)
+            : scheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          key: ValueKey('run-row-${record.id}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: color, width: selected ? 2 : 1),
+            ),
+            child: Row(
+              children: [
+                // 날짜 칸: 큰 일(日)과 요일.
+                SizedBox(
+                  width: 44,
+                  child: Column(
+                    children: [
+                      Text(
+                        '${day.day}',
+                        style: text.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          height: 1.1,
+                        ),
+                      ),
+                      Text(
+                        _weekdays[day.weekday - 1],
+                        style: text.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${(distance / 1000).toStringAsFixed(2)} km',
+                              style: text.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          if (milestone != null) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.emoji_events_rounded,
+                              size: 16,
+                              color: scheme.primary,
+                              semanticLabel: milestone,
+                            ),
+                          ],
+                        ],
+                      ),
+                      Text(
+                        '${formatRunDuration(Duration(seconds: seconds))} · $pace',
+                        style: text.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked,
+                  color: selected ? scheme.primary : scheme.outline,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
