@@ -157,6 +157,7 @@ class UserRunnerCharacter extends StatelessWidget {
           );
         }
         return SizedBox(
+          width: double.infinity,
           height: height,
           child: CustomPaint(
             key: ValueKey('user-runner-$userId'),

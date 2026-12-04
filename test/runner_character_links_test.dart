@@ -52,6 +52,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(source.calls, hasLength(1));
     expect(source.calls.single, unorderedEquals(['u1', 'u2']));
+    for (final id in ['u1', 'u2']) {
+      final drawing = tester.getSize(find.byKey(ValueKey('user-runner-$id')));
+      expect(drawing.width, greaterThan(0));
+      expect(drawing.height, greaterThan(0));
+    }
     expect(_painter(tester, 'user-runner-u1').outfit.hat, isNotNull);
     expect(_painter(tester, 'user-runner-u1').outfit.shoes, isNotNull);
     // 아무것도 안 입었거나 볼 수 없는 사람은 맨몸 캐릭터입니다.
