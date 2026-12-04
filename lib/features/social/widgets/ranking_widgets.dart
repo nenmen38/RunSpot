@@ -3,6 +3,90 @@ import 'package:runquest/features/social/models/runner_rank.dart';
 import 'package:runquest/shared/theme/app_colors.dart';
 
 import '../../titles/badge_directory.dart';
+import '../models/weekly_ranking.dart';
+
+typedef RankingChoice = (RankingCategory, RankingPeriod);
+
+class RankingChoiceButton extends StatelessWidget {
+  const RankingChoiceButton({
+    required this.selected,
+    required this.includePreviousWeek,
+    required this.onSelected,
+    super.key,
+  });
+
+  final RankingChoice selected;
+  final bool includePreviousWeek;
+  final ValueChanged<RankingChoice> onSelected;
+
+  String _label(RankingChoice choice) {
+    final (category, period) = choice;
+    return switch (category) {
+      RankingCategory.distance => '${period.label} · 누적 거리',
+      RankingCategory.longest => '${period.label} · 최장 거리',
+      RankingCategory.fiveK => '5km 최고 기록 · 전체 기간',
+    };
+  }
+
+  Future<void> _openChoices(BuildContext context) async {
+    final choices = [
+      (RankingCategory.distance, RankingPeriod.current),
+      (RankingCategory.longest, RankingPeriod.current),
+      if (includePreviousWeek) ...[
+        (RankingCategory.distance, RankingPeriod.previous),
+        (RankingCategory.longest, RankingPeriod.previous),
+      ],
+      (RankingCategory.fiveK, RankingPeriod.current),
+    ];
+    final choice = await showModalBottomSheet<RankingChoice>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                '랭킹 기준',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final option in choices)
+              ListTile(
+                title: Text(_label(option)),
+                selected: selected == option,
+                trailing: selected == option
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(context, option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (context.mounted && choice != null && choice != selected) {
+      onSelected(choice);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: () => _openChoices(context),
+      child: Row(
+        children: [
+          Expanded(child: Text(_label(selected))),
+          const SizedBox(width: 8),
+          const Icon(Icons.expand_more_rounded, size: 20),
+        ],
+      ),
+    );
+  }
+}
 
 class RankRow extends StatelessWidget {
   const RankRow({required this.runner, super.key});

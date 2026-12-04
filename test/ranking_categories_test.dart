@@ -70,6 +70,15 @@ class _Service implements PeriodRankingService {
   }
 }
 
+Future<void> selectRanking(WidgetTester tester, String label) async {
+  await tester.tap(find.byType(OutlinedButton));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(label)),
+  );
+}
+
 void main() {
   test('최장 거리와 5km 기록을 서로 다른 단위로 표시합니다', () {
     expect(
@@ -104,7 +113,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('최장 거리'));
+    await selectRanking(tester, '이번 주 · 최장 거리');
     await tester.pumpAndSettle();
     expect(find.text('1.2km'), findsOneWidget);
     service.pending!.complete(result(RankingCategory.distance, '이전 순위', 99999));
@@ -123,7 +132,7 @@ void main() {
     ));
     expect(find.text('전체 러너'), findsNothing);
     expect(find.text('친구 러너'), findsOneWidget);
-    await tester.tap(find.text('5km 기록'));
+    await selectRanking(tester, '5km 최고 기록 · 전체 기간');
     await tester.pumpAndSettle();
     expect(service.requests.last, (
       RankingCategory.fiveK,
@@ -160,7 +169,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('친구가 있으면 친구가 기본이고 5km로 바꾸면 기간 선택을 숨깁니다', (tester) async {
+  testWidgets('선택한 랭킹 기준만 보이고 5km에는 주간 기간을 적용하지 않습니다', (tester) async {
     final service = _Service();
     await tester.pumpWidget(
       MaterialApp(
@@ -172,13 +181,18 @@ void main() {
       RankingCategory.distance,
       RankingAudience.friends,
     ));
-    await tester.tap(find.text('지난주'));
+    expect(find.text('이번 주 · 누적 거리'), findsOneWidget);
+    expect(find.text('이번 주 · 최장 거리'), findsNothing);
+    expect(find.text('지난주 · 누적 거리'), findsNothing);
+    await selectRanking(tester, '지난주 · 누적 거리');
     await tester.pumpAndSettle();
     expect(service.periods.last, RankingPeriod.previous);
-    await tester.tap(find.text('5km 기록'));
+    expect(find.text('지난주 · 누적 거리'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    await selectRanking(tester, '5km 최고 기록 · 전체 기간');
     await tester.pumpAndSettle();
     expect(service.periods.last, RankingPeriod.current);
-    expect(find.text('지난주'), findsNothing);
+    expect(find.text('지난주 · 누적 거리'), findsNothing);
     expect(find.text('5km 최고 기록 · 전체 기간'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -191,7 +205,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('지난주'));
+    await selectRanking(tester, '지난주 · 누적 거리');
     await tester.pump();
     service.previousPending!.complete(
       WeeklyRanking.fromJson({
@@ -231,7 +245,7 @@ void main() {
         },
       ],
     }, category: RankingCategory.fiveK);
-    await tester.tap(find.text('5km 기록'));
+    await selectRanking(tester, '5km 최고 기록 · 전체 기간');
     await tester.pumpAndSettle();
     expect(find.text('내 5km 최고 기록'), findsOneWidget);
     expect(find.text('2026년 11월 16일 달성'), findsOneWidget);

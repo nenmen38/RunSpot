@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:runquest/shared/theme/app_colors.dart';
 
 import '../../../shared/widgets/account_query_panel.dart';
-import '../../../shared/widgets/page_layout.dart';
-import '../models/runner_rank.dart';
 import '../data/ranking_service.dart';
+import '../models/runner_rank.dart';
 import '../models/weekly_ranking.dart';
 import 'ranking_widgets.dart';
 
@@ -25,9 +23,8 @@ class FriendRanking extends StatefulWidget {
 
 class _FriendRankingState extends State<FriendRanking>
     with AutomaticKeepAliveClientMixin<FriendRanking> {
-  RankingCategory _category = RankingCategory.distance;
+  RankingChoice _choice = (RankingCategory.distance, RankingPeriod.current);
   RankingAudience? _selectedAudience;
-  RankingPeriod _selectedPeriod = RankingPeriod.current;
 
   /// 아래로 당길 때마다 늘려 랭킹을 다시 불러옵니다.
   int _pulled = 0;
@@ -47,9 +44,9 @@ class _FriendRankingState extends State<FriendRanking>
               (widget.hasFriends
                   ? RankingAudience.friends
                   : RankingAudience.all);
-    final category = _category;
-    final showPeriod = periods != null && category != RankingCategory.fiveK;
-    final period = showPeriod ? _selectedPeriod : RankingPeriod.current;
+    final (category, period) = filtered == null
+        ? (RankingCategory.distance, RankingPeriod.current)
+        : (_choice.$1, periods == null ? RankingPeriod.current : _choice.$2);
     return RefreshIndicator(
       onRefresh: () async {
         setState(() => _pulled++);
@@ -59,15 +56,7 @@ class _FriendRankingState extends State<FriendRanking>
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const SizedBox(height: 12),
-          SectionHeader(
-            title: '랭킹',
-            subtitle: category == RankingCategory.fiveK
-                ? '5km 최고 기록 · 전체 기간'
-                : '한국 시간 월요일에 새 주 시작',
-            icon: Icons.leaderboard_outlined,
-          ),
-          const SizedBox(height: 12),
-          if (filtered != null)
+          if (filtered != null) ...[
             SegmentedButton<RankingAudience>(
               segments: const [
                 ButtonSegment(value: RankingAudience.all, label: Text('전체')),
@@ -81,71 +70,11 @@ class _FriendRankingState extends State<FriendRanking>
               onSelectionChanged: (value) =>
                   setState(() => _selectedAudience = value.single),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              audience == RankingAudience.all
-                  ? '볼 수 있는 러너의 상위 100위 · 전체 공개 러너와 친구 포함'
-                  : '친구 랭킹 · 공개 범위가 허용된 친구와 내 기록',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          if (filtered != null)
-            Row(
-              children: [
-                for (final item in RankingCategory.values)
-                  Expanded(
-                    child: Semantics(
-                      selected: category == item,
-                      child: InkWell(
-                        onTap: () => setState(() => _category = item),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: category == item
-                                    ? Theme.of(context).colorScheme.primary
-                                    : AppColors.line,
-                                width: _category == category ? 2 : 1,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            item.label,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: category == item
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                              fontWeight: category == item
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          if (showPeriod) ...[
-            const SizedBox(height: 12),
-            SegmentedButton<RankingPeriod>(
-              segments: [
-                for (final item in RankingPeriod.values)
-                  ButtonSegment(value: item, label: Text(item.label)),
-              ],
-              selected: {period},
-              showSelectedIcon: false,
-              onSelectionChanged: (value) =>
-                  setState(() => _selectedPeriod = value.single),
+            const SizedBox(height: 8),
+            RankingChoiceButton(
+              selected: (category, period),
+              includePreviousWeek: periods != null,
+              onSelected: (value) => setState(() => _choice = value),
             ),
           ],
           const SizedBox(height: 16),
