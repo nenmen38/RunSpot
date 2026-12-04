@@ -2,6 +2,7 @@ import { feedbackComparison } from "./comparison.ts";
 import { GeminiFeedback, safeSummary, type Summary } from "./gemini.ts";
 import { describeFailure } from "./handler.ts";
 import { feedbackHandler, type Gateway, type State } from "./handler.ts";
+import { raceDistanceSuggestion } from "./race_distance.ts";
 function assert(ok: boolean, message = "검증 실패") {
   if (!ok) throw new Error(message);
 }
@@ -55,6 +56,9 @@ function fixture(status = "available") {
           created_at: "2026-10-13T00:00:00Z",
         }
         : { status: "cooldown", next_available_at: next };
+    },
+    suggestRaceDistance() {
+      return Promise.resolve(undefined);
     },
   };
   const generator = {
@@ -117,6 +121,55 @@ Deno.test("동시 요청·재조회는 외부 AI 호출이 한 번입니다", as
     f.counts().calls === 1 && f.counts().reservations === 1 &&
       f.counts().finishes === 1,
   );
+});
+Deno.test("대회 거리 추천이 있을 때만 피드백에 붙여 저장합니다", async () => {
+  for (const recommendation of ["도전해 볼 대회 거리 10km", undefined]) {
+    const f = fixture();
+    f.gateway.suggestRaceDistance = (owner) => {
+      assert(owner === "owner");
+      return Promise.resolve(recommendation);
+    };
+    const handler = feedbackHandler(() => f.gateway, f.generator);
+    const first = await (await handler(request())).json();
+    const saved = await (await handler(request())).json();
+    const expected = recommendation
+      ? `러닝 기록을 남기셨습니다.\n\n${recommendation}`
+      : "러닝 기록을 남기셨습니다.";
+    assert(first.message === expected && saved.message === expected);
+    assert(f.counts().calls === 1);
+  }
+});
+
+Deno.test("대회 거리는 꾸준한 주간 거리와 여러 주의 장거리 기록으로 판단합니다", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+  const dayMs = 86400000;
+  const history = (distances: number[]) =>
+    Array.from({ length: 6 }, (_, week) =>
+      distances.map((km, day) => ({
+        ended_at: new Date(now.getTime() - (week * 7 + day) * dayMs)
+          .toISOString(),
+        distance_m: km * 1000,
+      }))).flat();
+  for (
+    const [runs, expected] of [
+      [history([4, 2, 2]), "5km"],
+      [history([8, 4, 4]), "10km"],
+      [history([16, 7, 7]), "하프 마라톤"],
+      [history([30, 10, 10]), "풀 마라톤"],
+      [history([7, 7, 7]), "5km"],
+    ] as const
+  ) {
+    assert(
+      raceDistanceSuggestion(runs, now)?.startsWith(
+        `도전해 볼 대회 거리 ${expected}\n`,
+      ) === true,
+    );
+  }
+  const good = history([8, 4, 4]);
+  assert(raceDistanceSuggestion(good.slice(0, 11), now) === undefined);
+  assert(raceDistanceSuggestion(good.slice(3), now) === undefined);
+  assert(raceDistanceSuggestion(history([42]), now) === undefined);
+  assert(raceDistanceSuggestion(history([2, 2, 2]), now) === undefined);
 });
 Deno.test("AI 실패는 자동 재호출하지 않고 실패 상태와 다음 시각을 반환합니다", async () => {
   const f = fixture();

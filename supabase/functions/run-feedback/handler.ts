@@ -12,6 +12,7 @@ export interface Gateway {
   authenticate(token: string): Promise<string | null>;
   read(runId: string): Promise<State>;
   reserve(ownerId: string, runId: string): Promise<State>;
+  suggestRaceDistance(ownerId: string): Promise<string | undefined>;
   finish(requestId: string, result: Feedback | null): Promise<void>;
 }
 const cors = {
@@ -104,14 +105,23 @@ export function feedbackHandler(
         throw new Error("invalid_reservation");
       }
       try {
-        const result = await generator.generate({
-          ...reservation.summary,
-          // 동의된 요약은 이번 생성에만 사용하고 별도 저장하지 않습니다.
-          ...(heartSummary === undefined
-            ? {}
-            : { heart_summary: heartSummary }),
-        });
-        await gateway.finish(reservation.request_id, result);
+        const [result, raceDistance] = await Promise.all([
+          generator.generate({
+            ...reservation.summary,
+            // 동의된 요약은 이번 생성에만 사용하고 별도 저장하지 않습니다.
+            ...(heartSummary === undefined
+              ? {}
+              : { heart_summary: heartSummary }),
+          }),
+          // 추천 근거를 조회할 수 없어도 일반 피드백은 저장합니다.
+          gateway.suggestRaceDistance(owner).catch(() => undefined),
+        ]);
+        await gateway.finish(
+          reservation.request_id,
+          raceDistance
+            ? { ...result, message: `${result.message}\n\n${raceDistance}` }
+            : result,
+        );
       } catch (error) {
         // 원인을 서버 로그(Edge Functions → run-feedback → Logs)에 남깁니다. 사용자 정보는 넣지 않습니다.
         console.error("run_feedback_failed", describeFailure(error));
