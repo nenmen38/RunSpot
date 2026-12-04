@@ -683,7 +683,7 @@ void main() {
     (const Size(430, 932), 1.0),
     (const Size(320, 568), 2.0),
   ]) {
-    testWidgets('종료 창은 ${size.width} 너비와 ${scale}배 글자에서 동작합니다', (tester) async {
+    testWidgets('종료 창은 ${size.width} 너비와 $scale배 글자에서 동작합니다', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final controller = await showApp(tester, size, dark: scale == 2.0);

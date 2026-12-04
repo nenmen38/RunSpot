@@ -110,6 +110,7 @@ class _CrewChallengeScreenState extends State<CrewChallengeScreen> {
       title: Text('${widget.crew.name} 공동 목표'),
       actions: [
         IconButton(
+          tooltip: '새로 고침',
           onPressed: _busy ? null : _call,
           icon: const Icon(Icons.refresh),
         ),

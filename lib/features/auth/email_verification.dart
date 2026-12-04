@@ -94,11 +94,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
       if (mounted && _initialCheck && !_completed) {
         await widget.onInitialFormShown?.call();
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           _initialCheck = false;
           _busy = false;
         });
+      }
     }
   }
 
@@ -148,8 +149,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (_initialCheck && widget.initialLoading != null)
+    if (_initialCheck && widget.initialLoading != null) {
       return widget.initialLoading!;
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('이메일 인증'),

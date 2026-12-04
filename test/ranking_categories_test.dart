@@ -21,7 +21,7 @@ WeeklyRanking result(
       'nickname': name,
       'score': score,
       'is_me': false,
-      if (titleBadge != null) 'title_badge': titleBadge,
+      'title_badge': ?titleBadge,
     },
   ],
 }, category: category);

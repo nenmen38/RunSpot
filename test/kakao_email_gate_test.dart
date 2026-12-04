@@ -44,8 +44,9 @@ void main() {
       ),
       httpClient: MockClient((request) async {
         if (request.url.path.endsWith('/user')) await emailCheck?.future;
-        if (request.url.path.endsWith('my_registration_complete'))
+        if (request.url.path.endsWith('my_registration_complete')) {
           await registrationCheck?.future;
+        }
         return http.Response(
           jsonEncode(request.url.path.endsWith('/user') ? owner : verified),
           200,

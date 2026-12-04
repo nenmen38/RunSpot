@@ -531,8 +531,9 @@ class CrewExpansionShop extends StatelessWidget {
                                     ],
                                   ),
                                 );
-                                if (confirmed != true || !context.mounted)
+                                if (confirmed != true || !context.mounted) {
                                   return;
+                                }
                                 final message = await controller.expandCrew(
                                   item.id,
                                 );

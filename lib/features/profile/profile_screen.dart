@@ -8,6 +8,7 @@ import '../training/training_screen.dart';
 
 import 'package:runquest/features/profile/data/personal_records_service.dart';
 import 'package:flutter/material.dart';
+import 'package:runquest/shared/widgets/pull_to_reload.dart';
 
 import '../character/character_background.dart';
 import 'profile_sections.dart';
@@ -182,119 +183,127 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     return PageFrame(
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '프로필',
-                    style: Theme.of(context).textTheme.titleLarge,
+      // 아래로 당기면 코인·레벨·퀘스트·기록 카드를 모두 새로 불러옵니다.
+      child: PullToReload(
+        onRefresh: () async => wallet?.refresh(),
+        builder: (context) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '프로필',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                ),
-                TextButton(onPressed: onHistoryTap, child: const Text('내 기록')),
-                if (onSettingsTap != null)
-                  IconButton(
-                    tooltip: '설정',
-                    onPressed: onSettingsTap,
-                    icon: const Icon(Icons.settings_outlined),
+                  TextButton(
+                    onPressed: onHistoryTap,
+                    child: const Text('내 기록'),
                   ),
+                  if (onSettingsTap != null)
+                    IconButton(
+                      tooltip: '설정',
+                      onPressed: onSettingsTap,
+                      icon: const Icon(Icons.settings_outlined),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (commerceClient case final client?)
+                ProfileCosmetics(client: client, child: identity)
+              else
+                identity,
+              if (statisticsService case final service?) ...[
+                const SizedBox(height: 12),
+                WeeklyGoalSummary(service: service),
               ],
-            ),
-            const SizedBox(height: 16),
-            if (commerceClient case final client?)
-              ProfileCosmetics(client: client, child: identity)
-            else
-              identity,
-            if (statisticsService case final service?) ...[
-              const SizedBox(height: 12),
-              WeeklyGoalSummary(service: service),
-            ],
-            // 주간 목표를 몇 주 연속 지켰는지 보여 줍니다(기록이 없으면 숨김).
-            const RunningStreakCard(),
-            // 이번 달 개인 챌린지(50km·주말 4번·10일)와 보상입니다.
-            if (commerceClient case final client?) ...[
-              const SizedBox(height: 12),
-              MonthlyChallengeCard(service: SupabaseChallengeService(client)),
-            ],
-            if (wallet case final controller?)
-              WeeklyQuestPanel(controller: controller),
-            if (commerceClient case final client?) ...[
-              const SizedBox(height: 8),
-              _ProfileLink(
-                icon: Icons.calendar_month_outlined,
-                title: '나의 훈련 계획',
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => TrainingScreen(client: client),
+              // 주간 목표를 몇 주 연속 지켰는지 보여 줍니다(기록이 없으면 숨김).
+              const RunningStreakCard(),
+              // 이번 달 개인 챌린지(50km·주말 4번·10일)와 보상입니다.
+              if (commerceClient case final client?) ...[
+                const SizedBox(height: 12),
+                MonthlyChallengeCard(service: SupabaseChallengeService(client)),
+              ],
+              if (wallet case final controller?)
+                WeeklyQuestPanel(controller: controller),
+              if (commerceClient case final client?) ...[
+                const SizedBox(height: 8),
+                _ProfileLink(
+                  icon: Icons.calendar_month_outlined,
+                  title: '나의 훈련 계획',
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => TrainingScreen(client: client),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              _ReportLink(client: client, wallet: wallet),
-            ],
-            if (mapController case final controller?) ...[
-              const SizedBox(height: 12),
-              RecentRuns(controller: controller.runHistory, wallet: wallet),
-            ],
-            if (statisticsService != null ||
-                personalRecordsService != null ||
-                titleService != null ||
-                achievementService != null) ...[
-              const SizedBox(height: 12),
-              Panel(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    if (statisticsService != null ||
-                        personalRecordsService != null)
-                      _ProfileLink(
-                        icon: Icons.insights_outlined,
-                        title: '러닝 통계',
-                        subtitle: [
-                          if (statisticsService != null) '성장 추이',
-                          if (personalRecordsService != null) '개인 최고 기록',
-                        ].join(' · '),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => ProfileStatisticsScreen(
-                              statistics: statisticsService,
-                              personalRecords: personalRecordsService,
+                const SizedBox(height: 8),
+                _ReportLink(client: client, wallet: wallet),
+              ],
+              if (mapController case final controller?) ...[
+                const SizedBox(height: 12),
+                RecentRuns(controller: controller.runHistory, wallet: wallet),
+              ],
+              if (statisticsService != null ||
+                  personalRecordsService != null ||
+                  titleService != null ||
+                  achievementService != null) ...[
+                const SizedBox(height: 12),
+                Panel(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      if (statisticsService != null ||
+                          personalRecordsService != null)
+                        _ProfileLink(
+                          icon: Icons.insights_outlined,
+                          title: '러닝 통계',
+                          subtitle: [
+                            if (statisticsService != null) '성장 추이',
+                            if (personalRecordsService != null) '개인 최고 기록',
+                          ].join(' · '),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => ProfileStatisticsScreen(
+                                statistics: statisticsService,
+                                personalRecords: personalRecordsService,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    if ((statisticsService != null ||
-                            personalRecordsService != null) &&
-                        (titleService != null || achievementService != null))
-                      const Divider(height: 1, indent: 14, endIndent: 14),
-                    if (titleService != null || achievementService != null)
-                      _ProfileLink(
-                        icon: Icons.military_tech_outlined,
-                        title: '칭호와 업적',
-                        subtitle: [
-                          if (titleService != null) '칭호 착용',
-                          if (achievementService != null) '업적 달성 현황',
-                        ].join(' · '),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => ProfileAchievementsScreen(
-                              titles: titleService,
-                              achievements: achievementService,
-                              wallet: wallet,
+                      if ((statisticsService != null ||
+                              personalRecordsService != null) &&
+                          (titleService != null || achievementService != null))
+                        const Divider(height: 1, indent: 14, endIndent: 14),
+                      if (titleService != null || achievementService != null)
+                        _ProfileLink(
+                          icon: Icons.military_tech_outlined,
+                          title: '칭호와 업적',
+                          subtitle: [
+                            if (titleService != null) '칭호 착용',
+                            if (achievementService != null) '업적 달성 현황',
+                          ].join(' · '),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => ProfileAchievementsScreen(
+                                titles: titleService,
+                                achievements: achievementService,
+                                wallet: wallet,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
+              if (commerceClient case final client?)
+                PartnerOffers(client: client),
             ],
-            if (commerceClient case final client?)
-              PartnerOffers(client: client),
-          ],
+          ),
         ),
       ),
     );

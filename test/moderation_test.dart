@@ -37,9 +37,10 @@ class _Service extends ModerationService {
 }
 
 class _CaseService extends _Service {
-  _CaseService({this.conflict = false, this.owner = 'admin'});
+  _CaseService({this.conflict = false, this.caseOwner = 'admin'});
+  final String caseOwner;
   @override
-  final String owner;
+  String get owner => caseOwner;
   final bool conflict;
   Map<String, dynamic>? decision;
 
@@ -132,7 +133,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: ModerationScreen(
-            service: _CaseService(conflict: true, owner: owner),
+            service: _CaseService(conflict: true, caseOwner: owner),
             mode: 'cases',
           ),
         ),

@@ -247,6 +247,7 @@ class _MeetupScreenState extends State<MeetupScreen> {
                   hintText: '예: 경산시 하양읍',
                   counterText: '',
                   suffixIcon: IconButton(
+                    tooltip: '검색',
                     onPressed: _busy ? null : _load,
                     icon: const Icon(Icons.search),
                   ),

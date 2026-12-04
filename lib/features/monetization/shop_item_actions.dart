@@ -16,7 +16,7 @@ class ShopItemActions extends StatelessWidget {
         icon: const Icon(Icons.visibility_outlined, size: 20),
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-      if (purchase case final button?) button,
+      ?purchase,
     ],
   );
 }

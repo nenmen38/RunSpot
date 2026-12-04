@@ -316,6 +316,7 @@ class _ExternalRunsScreenState extends State<ExternalRunsScreen> {
       title: const Text('외부 기록 보관함'),
       actions: [
         IconButton(
+          tooltip: '새로 고침',
           onPressed: _busy ? null : _load,
           icon: const Icon(Icons.refresh),
         ),

@@ -570,6 +570,44 @@ class _RunQuestShellState extends State<RunQuestShell> {
   void _selectTab(int index) => _selectTabImpl?.call(index);
   ValueChanged<int>? _selectTabImpl;
 
+  DateTime? _lastBackPress;
+
+  /// 안드로이드 뒤로 가기: 다른 탭이면 홈으로, 러닝 중이면 앱이 닫히지 않게 막고,
+  /// 홈에서는 2초 안에 한 번 더 눌러야 종료합니다(실수로 눌러 기록이 멈추는 일을 막습니다).
+  void _handleBack(void Function(int) select) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_tab != 0) {
+      select(0);
+      return;
+    }
+    final session = _map.runSession;
+    if (session?.isRunning == true || _map.savingRun) {
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('러닝 중에는 뒤로 가기로 앱이 닫히지 않아요. 끝내려면 \'러닝 종료\'를 눌러 주세요.'),
+          ),
+        );
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastBackPress;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      unawaited(SystemNavigator.pop());
+      return;
+    }
+    _lastBackPress = now;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('한 번 더 누르면 앱이 종료돼요.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
   Widget _layout(List<Widget> pages, {required bool wide}) {
     void select(int index) {
       // 홈과 아이템 탭을 열 때 코인과 착용 테두리를 다시 확인합니다.
@@ -623,56 +661,68 @@ class _RunQuestShellState extends State<RunQuestShell> {
       ),
     );
 
+    Widget guard(Widget child) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack(select);
+      },
+      child: child,
+    );
+
     if (wide) {
       // 폴드를 펼친 화면처럼 넓으면 메뉴를 왼쪽 세로로 옮겨 세로 공간을 넓힙니다.
-      return Scaffold(
-        backgroundColor: background,
-        body: Row(
-          children: [
-            SafeArea(
-              right: false,
-              child: NavigationRail(
-                backgroundColor: background,
-                selectedIndex: _tab,
-                indicatorColor: AppColors.blueSoft,
-                labelType: NavigationRailLabelType.all,
-                groupAlignment: 0,
-                onDestinationSelected: select,
-                destinations: [
-                  for (final (index, item) in _destinations.indexed)
-                    NavigationRailDestination(
-                      icon: _navIcon(index, item.$1),
-                      selectedIcon: _navIcon(index, item.$2, selected: true),
-                      label: Text(_navLabel(context, index)),
-                    ),
-                ],
+      return guard(
+        Scaffold(
+          backgroundColor: background,
+          body: Row(
+            children: [
+              SafeArea(
+                right: false,
+                child: NavigationRail(
+                  backgroundColor: background,
+                  selectedIndex: _tab,
+                  indicatorColor: AppColors.blueSoft,
+                  labelType: NavigationRailLabelType.all,
+                  groupAlignment: 0,
+                  onDestinationSelected: select,
+                  destinations: [
+                    for (final (index, item) in _destinations.indexed)
+                      NavigationRailDestination(
+                        icon: _navIcon(index, item.$1),
+                        selectedIcon: _navIcon(index, item.$2, selected: true),
+                        label: Text(_navLabel(context, index)),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const VerticalDivider(width: 1, thickness: 1),
-            Expanded(child: content),
-          ],
+              const VerticalDivider(width: 1, thickness: 1),
+              Expanded(child: content),
+            ],
+          ),
         ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: background,
-      body: content,
-      bottomNavigationBar: NavigationBar(
+    return guard(
+      Scaffold(
         backgroundColor: background,
-        surfaceTintColor: _tab == 3 ? Colors.transparent : null,
-        height: 66,
-        selectedIndex: _tab,
-        indicatorColor: AppColors.blueSoft,
-        onDestinationSelected: select,
-        destinations: [
-          for (final (index, item) in _destinations.indexed)
-            NavigationDestination(
-              icon: _navIcon(index, item.$1),
-              selectedIcon: _navIcon(index, item.$2, selected: true),
-              label: _navLabel(context, index),
-            ),
-        ],
+        body: content,
+        bottomNavigationBar: NavigationBar(
+          backgroundColor: background,
+          surfaceTintColor: _tab == 3 ? Colors.transparent : null,
+          height: 66,
+          selectedIndex: _tab,
+          indicatorColor: AppColors.blueSoft,
+          onDestinationSelected: select,
+          destinations: [
+            for (final (index, item) in _destinations.indexed)
+              NavigationDestination(
+                icon: _navIcon(index, item.$1),
+                selectedIcon: _navIcon(index, item.$2, selected: true),
+                label: _navLabel(context, index),
+              ),
+          ],
+        ),
       ),
     );
   }

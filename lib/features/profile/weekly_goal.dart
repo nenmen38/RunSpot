@@ -297,10 +297,7 @@ class _WeeklyGoalPickerState extends State<_WeeklyGoalPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final choices = {
-      ...WeeklyGoal.choices,
-      if (widget.current case final current?) current,
-    }.toList()..sort();
+    final choices = {...WeeklyGoal.choices, ?widget.current}.toList()..sort();
     return SafeArea(
       top: false,
       child: ConstrainedBox(
