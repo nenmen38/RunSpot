@@ -138,6 +138,21 @@ void main() {
     }
   });
 
+  testWidgets('아이템 화면의 코인 잔액은 오른쪽 끝에 붙어 있습니다', (tester) async {
+    final wallet = WalletController(FakeWalletService()..coins = 1234);
+    addTearDown(wallet.dispose);
+    await wallet.refresh();
+    await tester.pumpWidget(itemPage(wallet));
+    await tester.pumpAndSettle();
+    final screen = tester.getRect(find.byType(Scaffold).first);
+    final coins = tester.getRect(find.byType(CoinBalance));
+    expect(screen.right - coins.right, lessThan(8));
+    expect(
+      (tester.getCenter(find.text('아이템')).dy - coins.center.dy).abs(),
+      lessThan(8),
+    );
+  });
+
   testWidgets('상점에서 코인으로 테두리를 사고 보관함에서 착용·해제·색 변경을 합니다', (tester) async {
     final service = FakeWalletService()..coins = 1500;
     final wallet = WalletController(service);

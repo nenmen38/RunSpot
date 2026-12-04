@@ -14,6 +14,9 @@ import '../run_history/run_history_controller.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../profile/profile_sections.dart';
+
 import 'package:runquest/shared/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
@@ -1063,12 +1066,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 case SupabaseRunRecordService(:final client)
                                 when state.runSession == null &&
                                     widget.isActive)
-                              NeighborhoodDiscovery(
-                                key: ValueKey(client.auth.currentUser?.id),
-                                client: client,
-                                crews: widget.crewController,
-                                onSelectCourse: _previewCrewCourse,
-                                onOpenGroup: _openMeetupGroup,
+                              // 러닝 시작 버튼 아래는 접고 펼 수 있습니다(상태는 기기에 저장).
+                              ListenableBuilder(
+                                listenable: ProfileSections.instance,
+                                builder: (context, _) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            '동네 탐색',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall,
+                                          ),
+                                        ),
+                                        const SectionToggle(
+                                          section: ProfileSection.homeExplore,
+                                          label: '동네 탐색',
+                                        ),
+                                      ],
+                                    ),
+                                    Collapsible(
+                                      open: ProfileSections.instance.isOpen(
+                                        ProfileSection.homeExplore,
+                                      ),
+                                      child: NeighborhoodDiscovery(
+                                        key: ValueKey(
+                                          client.auth.currentUser?.id,
+                                        ),
+                                        client: client,
+                                        crews: widget.crewController,
+                                        onSelectCourse: _previewCrewCourse,
+                                        onOpenGroup: _openMeetupGroup,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                           ],
                         ),

@@ -8,7 +8,10 @@ enum ProfileSection {
   card('profile.card_open'),
 
   /// 이번 주 퀘스트.
-  quest('profile.quest_open');
+  quest('profile.quest_open'),
+
+  /// 홈의 러닝 시작 버튼 아래 '동네 탐색'(동네 모임·코스).
+  homeExplore('home.explore_open');
 
   const ProfileSection(this.key);
   final String key;

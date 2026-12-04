@@ -361,20 +361,26 @@ class _ProfileCosmeticsState extends State<ProfileCosmetics> {
         Row(
           children: [
             // 아주 큰 글씨에서도 코인 잔액과 겹치지 않게 제목이 줄어듭니다.
-            Flexible(
-              child: Text(
-                '아이템',
-                style: text.titleLarge,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            // 제목(과 미리보기 표시)은 왼쪽, 코인 잔액은 오른쪽 끝에 붙입니다.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '아이템',
+                      style: text.titleLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (widget.wallet == null ||
+                      (_paymentsEnabled && _previewOnly)) ...[
+                    const SizedBox(width: 8),
+                    const StoreTag('미리보기'),
+                  ],
+                ],
               ),
             ),
-            if (widget.wallet == null ||
-                (_paymentsEnabled && _previewOnly)) ...[
-              const SizedBox(width: 8),
-              const StoreTag('미리보기'),
-            ],
-            const Spacer(),
             // 결제를 꺼도 코인 잔액과 거래 내역은 열 수 있습니다.
             if (widget.wallet case final wallet?)
               CoinBalance(
