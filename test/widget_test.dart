@@ -215,7 +215,9 @@ void main() {
     final tour = AppTour(store: _TourStore(saved));
     await tour.load();
     expect(tour.showing, isTrue);
-    await showApp(tester, const Size(390, 844), tour: tour);
+    final controller = await showApp(tester, const Size(390, 844), tour: tour);
+    final home = tester.state(find.byType(HomeScreen));
+    expect(controller.position?.isUsable, isTrue);
     expect(find.text('뜀터에 오신 걸 환영해요'), findsOneWidget);
     // 메뉴를 비추는 동안에는 고리가 계속 퍼지므로 정해진 시간만큼만 넘깁니다.
     Future<void> settle() async {
@@ -248,10 +250,17 @@ void main() {
       await settle();
     }
     expect(find.text('이제 달려 볼까요?'), findsOneWidget);
+    final position = controller.position;
+    expect(position?.isUsable, isTrue);
     await tester.tap(find.text('시작하기'));
     await tester.pumpAndSettle();
     expect(find.text('이제 달려 볼까요?'), findsNothing);
     expect(saved['onboarding.tour.v1'], 'done');
+    expect(tester.state(find.byType(HomeScreen)), same(home));
+    expect(controller.position, same(position));
+    await tester.tap(find.text('러닝 시작'));
+    await tester.pumpAndSettle();
+    expect(controller.runSession?.isRunning, isTrue);
 
     // 다음 실행에서는 띄우지 않습니다.
     final again = AppTour(store: _TourStore(saved));

@@ -549,18 +549,18 @@ class _RunQuestShellState extends State<RunQuestShell> {
           child: _layout(pages, wide: ReadableWidth.isWide(constraints)),
         );
         final tour = _tour;
-        if (tour == null || !tour.showing) return layout;
-        // 처음 실행이면 하단 메뉴를 하나씩 눌러 보는 둘러보기를 위에 띄웁니다.
+        // 둘러보기를 닫아도 홈의 지도와 위치 초기화 상태를 유지합니다.
         return Stack(
           children: [
             layout,
-            Positioned.fill(
-              child: AppTourOverlay(
-                targetOf: _navTarget,
-                onSelectTab: _selectTab,
-                onDone: () => unawaited(tour.finish()),
+            if (tour != null && tour.showing)
+              Positioned.fill(
+                child: AppTourOverlay(
+                  targetOf: _navTarget,
+                  onSelectTab: _selectTab,
+                  onDone: () => unawaited(tour.finish()),
+                ),
               ),
-            ),
           ],
         );
       },
