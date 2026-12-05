@@ -18,6 +18,7 @@ import '../shared/network/network_status.dart';
 import '../shared/network/offline_banner.dart';
 import '../features/social/friend_invite_screen.dart';
 import '../features/watch/watch_bridge.dart';
+import '../features/release/app_release.dart';
 import '../features/profile/weekly_goal.dart';
 
 import 'dart:async';
@@ -546,7 +547,12 @@ class _RunQuestShellState extends State<RunQuestShell> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final layout = OfflineBanner(
-          child: _layout(pages, wide: ReadableWidth.isWide(constraints)),
+          child: AppReleaseGate(
+            load: widget.mapController == null
+                ? supabaseReleaseLoader(Supabase.instance.client)
+                : null,
+            child: _layout(pages, wide: ReadableWidth.isWide(constraints)),
+          ),
         );
         final tour = _tour;
         // 둘러보기를 닫아도 홈의 지도와 위치 초기화 상태를 유지합니다.
