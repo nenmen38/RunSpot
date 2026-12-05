@@ -67,6 +67,7 @@
 50. `migrations/20261127122624_character_customization.sql`: 캐릭터 꾸미기를 확장합니다. 헤어스타일 5종(단발·포니테일·양갈래·똥머리·뽀글머리, 200~250코인), 머리색 5종(100~200), 표정 4종(윙크·하트 눈·반짝 눈·웃는 눈, 150~200), 반려동물 4종(병아리·강아지·고양이·토끼, 300~450), 계절 의상 3종(겨울 목도리·패딩 조끼·노란 우비, 250~300)과 새 착용 칸 5개를 더합니다.
 51. `migrations/20261128062857_mens_hairstyles.sql`: 남자 헤어스타일 3종(짧은 머리·댄디컷 200코인, 삐죽머리 250코인)을 상점에 더합니다. 판매 목록을 `cosmetic_catalog()` 한 곳에 모아 지갑의 가격표(`cosmetic_prices`)가 이 함수를 읽게 합니다.
 52. `migrations/20261130094522_friends_see_runners_near_start.sql`: 친구와 함께 달릴 때 서로 보이게 합니다. `live_locations.near_start`와 `publish_live_location()`을 더해, 러닝 시작 지점(집 근처 숨김 반경) 안에서 보낸 위치는 수락된 친구에게만 `map_nearby_runners_at`·`nearby_locations`로 보이고 모르는 사람에게는 숨깁니다. 기존 `update_my_live_location`은 그대로 둡니다(예전 앱 호환).
+53. `migrations/20261205084226_app_release_notice.sql`: 앱 업데이트·공지 띠입니다. 한 줄짜리 `app_release`(`min_build`·`latest_build`·`notice`)를 누구나 읽고 운영자만 고칩니다. 앱 빌드 번호가 `latest_build`보다 낮으면 '새 버전' 띠를, `min_build`보다 낮으면 업데이트 안내 화면만 보여 줍니다. `notice`는 닫으면 같은 문구는 다시 뜨지 않습니다.
 
 이전 업적 정의는 데이터 호환을 위해 보존합니다. 현재 앱은 첫 이동 러닝·누적 10회·누적 50km 업적만 표시합니다.
 테스트 사용자, 가짜 러닝 기록, 관리자 계정은 초기 데이터에 포함하지 않습니다.
