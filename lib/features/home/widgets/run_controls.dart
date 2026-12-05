@@ -10,6 +10,7 @@ import '../../../shared/theme/app_colors.dart';
 import '../live_map_controller.dart';
 import '../models/run_session.dart';
 import '../../../shared/data/account_rpc.dart';
+import '../../safety/run_safety.dart';
 import '../../training/guided_training.dart';
 import '../../training/widgets/today_training_card.dart';
 
@@ -301,6 +302,22 @@ class _RunControlsState extends State<RunControls> {
                   ),
                 ),
               );
+              // 보호자에게 위치 보내기·112·119를 여는 안전 메뉴입니다.
+              final safety = Tooltip(
+                message: '안전 메뉴',
+                child: OutlinedButton(
+                  key: const ValueKey('run-safety'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                    foregroundColor: const Color(0xFFE5484D),
+                  ),
+                  onPressed: () => unawaited(
+                    showRunSafetySheet(context, controller.position),
+                  ),
+                  child: const Icon(Icons.health_and_safety_rounded, size: 22),
+                ),
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -313,6 +330,7 @@ class _RunControlsState extends State<RunControls> {
                       ],
                       Expanded(child: finish),
                       if (running) ...[const SizedBox(width: 8), lock],
+                      if (!finished) ...[const SizedBox(width: 8), safety],
                     ],
                   ),
                 ],
