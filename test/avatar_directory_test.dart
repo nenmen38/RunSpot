@@ -44,7 +44,8 @@ class _Source implements AvatarSource {
 
 class _ReportApi implements AccountRpc {
   _ReportApi(this.current);
-  Map<String, dynamic> current;
+  Map<String, dynamic>? current;
+  String? submittedMethod;
   Map<String, dynamic>? submitted;
   @override
   String get owner => 'reporter';
@@ -54,7 +55,8 @@ class _ReportApi implements AccountRpc {
   @override
   Future<dynamic> call(String method, Map<String, dynamic> params) async {
     if (method == 'reportable_avatar') return current;
-    if (method == 'report_avatar') {
+    if (method == 'report_avatar' || method == 'report_account') {
+      submittedMethod = method;
       submitted = params;
       return null;
     }
@@ -65,6 +67,41 @@ class _ReportApi implements AccountRpc {
 void main() {
   final photo = img.encodeJpg(img.Image(width: 8, height: 8));
   tearDown(AvatarDirectory.instance.unbind);
+
+  testWidgets('사진 없는 계정을 신고할 수 있고 본인에게는 버튼이 보이지 않습니다', (tester) async {
+    final api = _ReportApi(null);
+    AvatarDirectory.instance.bind(_Source(photo), reports: api);
+    Future<void> showHeader(String userId) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReportableAvatarHeader(
+              userId: userId,
+              nickname: '사용자',
+              size: 56,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await showHeader('reporter');
+    expect(find.byTooltip('계정 신고'), findsNothing);
+    await showHeader('no-photo');
+    expect(find.byTooltip('프로필 사진 신고'), findsNothing);
+    await tester.tap(find.byTooltip('계정 신고'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('스팸·광고').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '신고'));
+    await tester.pumpAndSettle();
+    expect(api.submittedMethod, 'report_account');
+    expect(api.submitted, {'target': 'no-photo', 'reason': '스팸·광고'});
+    expect(find.text('계정 신고가 접수되었습니다.'), findsOneWidget);
+  });
 
   testWidgets('프로필 사진이 바뀌어도 신고 창을 열 때 본 사진과 분류를 전송합니다', (tester) async {
     final original = base64Encode(photo);

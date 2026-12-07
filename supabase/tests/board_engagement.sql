@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 begin;
+select set_config('runspot_test.storage_operation','object.get_authenticated',true);
 create function pg_temp.assert_true(ok boolean,message text)
 returns void language plpgsql as $$
 begin if ok is distinct from true then raise exception '%',message; end if; end;
@@ -58,7 +59,14 @@ select pg_temp.assert_true(pg_temp.fails(format('select public.board_comments(%L
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000142',true);
 select public.set_my_board_region('서울특별시 마포구');
 select pg_temp.assert_true((select count(*)=1 from storage.objects where name=:'img1'),'같은 동네 주민 사진 조회');
+select set_config('runspot_test.storage_operation','object.sign',true);
+select pg_temp.assert_true((select count(*)=0 from storage.objects where name=:'img1'),'열람 가능 사진도 단건 서명 금지');
+select set_config('runspot_test.storage_operation','object.sign_many',true);
+select pg_temp.assert_true((select count(*)=0 from storage.objects where name=:'img1'),'열람 가능 사진도 일괄 서명 금지');
+select set_config('runspot_test.storage_operation','object.delete',true);
+
 delete from storage.objects where name=:'img1';
+select set_config('runspot_test.storage_operation','object.get_authenticated',true);
 select pg_temp.assert_true((select count(*)=1 from storage.objects where name=:'img1'),'타인 사진 삭제 불가');
 select pg_temp.assert_true((public.set_board_like(:'post_id',true)->>'like_count')::int=1,'좋아요');
 select pg_temp.assert_true((public.set_board_like(:'post_id',true)->>'like_count')::int=1,'좋아요 멱등성');
@@ -151,6 +159,8 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000142'
 select pg_temp.assert_true((select count(*)=0 from storage.objects where name=:'img2'),'삭제한 글 사진 조회 거부');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000141',true);
 select pg_temp.assert_true((select count(*)=2 from storage.objects where bucket_id='board-images'),'작성자는 본인 사진 조회');
+select set_config('runspot_test.storage_operation','object.delete_many',true);
 delete from storage.objects where name in (:'img1',:'img2');
+select set_config('runspot_test.storage_operation','object.get_authenticated',true);
 select pg_temp.assert_true((select count(*)=0 from storage.objects where bucket_id='board-images'),'작성자 사진 삭제');
 rollback;

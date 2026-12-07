@@ -78,7 +78,9 @@ Deno.test("러닝 응원 알림은 서버 문구를 그대로 보냄", () => {
     body: "러너가 운동화를 신고 기다리고 있어요",
   });
   assert(value.message.notification.title === "뜀터");
-  assert(value.message.notification.body === "러너가 운동화를 신고 기다리고 있어요");
+  assert(
+    value.message.notification.body === "러너가 운동화를 신고 기다리고 있어요",
+  );
   assert(
     payload({ ...delivery, kind: "comeback" }).message.notification.body ===
       "러너가 기다리고 있어요. 오늘 가볍게 달려 볼까요?",

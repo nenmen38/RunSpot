@@ -313,7 +313,12 @@ class _RunControlsState extends State<RunControls> {
                     foregroundColor: const Color(0xFFE5484D),
                   ),
                   onPressed: () => unawaited(
-                    showRunSafetySheet(context, controller.position),
+                    showRunSafetySheet(
+                      context,
+                      () => controller.locationService.current(
+                        requestPermission: false,
+                      ),
+                    ),
                   ),
                   child: const Icon(Icons.health_and_safety_rounded, size: 22),
                 ),

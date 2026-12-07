@@ -20,3 +20,13 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
 grant select, insert, update, delete on storage.objects to authenticated;
 grant all on storage.objects, storage.buckets to service_role;
+
+-- 저장소 라우트가 전달하는 작업을 테스트 세션에서 지정합니다.
+create function storage.allow_only_operation(operation text) returns boolean
+language sql stable set search_path='' as $$
+  select coalesce(nullif(current_setting('runspot_test.storage_operation',true),'')=operation,false);
+$$;
+create function storage.allow_any_operation(operations text[]) returns boolean
+language sql stable set search_path='' as $$
+  select coalesce(nullif(current_setting('runspot_test.storage_operation',true),'')=any(operations),false);
+$$;

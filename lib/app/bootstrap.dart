@@ -12,6 +12,7 @@ import '../features/diagnostics/error_reporter.dart';
 import '../features/notifications/data/push_service.dart';
 import '../features/run_share/data/share_photo_service.dart';
 import 'local_config_loader.dart';
+import 'secure_session_storage.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabasePublishableKey = String.fromEnvironment(
@@ -56,6 +57,14 @@ Future<void> initializeApp() async {
     Supabase.initialize(
       url: supabaseUrl,
       publishableKey: supabasePublishableKey,
+      authOptions: FlutterAuthClientOptions(
+        localStorage:
+            !kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.iOS ||
+                    defaultTargetPlatform == TargetPlatform.android)
+            ? SecureSessionStorage(supabaseUrl)
+            : null,
+      ),
     ),
   ]);
   // 푸시는 Firebase와 로그인 정보가 모두 준비된 뒤에 시작합니다.

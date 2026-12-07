@@ -112,9 +112,7 @@ class _PasswordChangeScreenState extends State<PasswordChangeScreen> {
                       ? AutofillHints.password
                       : AutofillHints.newPassword,
                 ],
-                decoration: InputDecoration(
-                  labelText: field.label,
-                ),
+                decoration: InputDecoration(labelText: field.label),
               ),
               const SizedBox(height: 16),
             ],

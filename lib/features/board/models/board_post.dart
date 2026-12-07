@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import '../../crew/models/crew.dart';
+
+typedef BoardImageLoader = Future<Uint8List> Function(String path);
 
 enum BoardKind {
   local('local', '우리 동네'),
@@ -65,7 +69,7 @@ class BoardPost {
     this.racePlace,
     this.raceUrl,
     this.images = const [],
-    this.imageUrls = const {},
+    this.loadImage,
     this.likeCount = 0,
     this.liked = false,
     this.commentCount = 0,
@@ -93,7 +97,7 @@ class BoardPost {
       images = List.unmodifiable(
         (json['images'] as List? ?? const []).cast<String>(),
       ),
-      imageUrls = const {},
+      loadImage = null,
       likeCount = json['like_count'] as int? ?? 0,
       liked = json['liked'] as bool? ?? false,
       commentCount = json['comment_count'] as int? ?? 0,
@@ -118,9 +122,9 @@ class BoardPost {
   final DateTime updatedAt;
   bool get isEdited => updatedAt.isAfter(createdAt);
 
-  /// 저장소 안의 사진 경로입니다. 화면에는 [imageUrls]의 임시 주소로 표시합니다.
+  /// 저장소 안의 사진 경로입니다. 사진을 표시할 때 현재 열람 권한을 확인합니다.
   final List<String> images;
-  final Map<String, String> imageUrls;
+  final BoardImageLoader? loadImage;
   final int likeCount;
   final bool liked;
   final int commentCount;
@@ -128,13 +132,8 @@ class BoardPost {
   /// 크루 홍보글이면 그 크루입니다.
   final BoardCrew? crew;
 
-  List<String> get visibleImageUrls => [
-    for (final path in images)
-      if (imageUrls[path] != null) imageUrls[path]!,
-  ];
-
   BoardPost copyWith({
-    Map<String, String>? imageUrls,
+    BoardImageLoader? loadImage,
     int? likeCount,
     bool? liked,
     int? commentCount,
@@ -153,7 +152,7 @@ class BoardPost {
     createdAt: createdAt,
     updatedAt: updatedAt,
     images: images,
-    imageUrls: imageUrls ?? this.imageUrls,
+    loadImage: loadImage ?? this.loadImage,
     likeCount: likeCount ?? this.likeCount,
     liked: liked ?? this.liked,
     commentCount: commentCount ?? this.commentCount,

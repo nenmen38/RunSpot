@@ -47,8 +47,10 @@ insert into runspot_private.board_reports(post_id,reporter_id,author_id,snapshot
  select gen_random_uuid(),'00000000-0000-0000-0000-000000000952','00000000-0000-0000-0000-000000000951','{"limit_test":true}'::jsonb,'한도 검증' from generate_series(1,17);
 set local role authenticated;
 select public.report_board_comment('00000000-0000-0000-0000-00000000c951','한도에서도 중복 재시도');
-select pg_temp.assert_true(pg_temp.fails($q$select public.report_board_comment('00000000-0000-0000-0000-00000000c955','새 신고')$q$,'P0001'),'게시글·댓글 합산 신고 한도');
+select pg_temp.assert_true(pg_temp.fails($q$select public.report_board_comment('00000000-0000-0000-0000-00000000c955','새 신고')$q$,'22023'),'게시글·댓글 합산 신고 한도');
 reset role;
+delete from runspot_private.moderation_cases
+where evidence->>'limit_test'='true';
 delete from runspot_private.board_reports where snapshot->>'limit_test'='true';
 
 set local role authenticated;

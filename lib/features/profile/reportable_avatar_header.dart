@@ -51,28 +51,47 @@ class _ReportableAvatarHeaderState extends State<ReportableAvatarHeader> {
     if (old.userId != widget.userId) _photo = _load();
   }
 
-  Future<void> _report(_Photo photo) async {
-    final api = photo.api;
-    if (_busy || !identical(_api, api)) return;
+  Future<void> _report([_Photo? photo]) async {
+    final api = _api;
+    if (_busy ||
+        api == null ||
+        api.owner == null ||
+        api.owner == widget.userId ||
+        (photo != null && !identical(api, photo.api))) {
+      return;
+    }
+    final account = photo == null;
     final target = widget.userId;
     setState(() => _busy = true);
     try {
       final reason = await showDialog<String>(
         context: context,
         builder: (_) => ReportDialog(
-          title: '프로필 사진 신고',
-          preview: Image.memory(photo.bytes, width: 112, height: 112),
-          explanation: '이 사진이 신고 증거로 관리자에게 전달됩니다.',
+          title: account ? '계정 신고' : '프로필 사진 신고',
+          preview: photo == null
+              ? null
+              : Image.memory(photo.bytes, width: 112, height: 112),
+          explanation: account
+              ? '${widget.nickname} 계정에 대한 신고 사유가 관리자에게 전달됩니다.'
+              : '이 사진이 신고 증거로 관리자에게 전달됩니다.',
         ),
       );
-      if (!mounted || reason == null || target != widget.userId) return;
-      await api.call('report_avatar', {
+      if (!mounted ||
+          reason == null ||
+          target != widget.userId ||
+          !identical(_api, api)) {
+        return;
+      }
+      await api.call(account ? 'report_account' : 'report_avatar', {
         'target': target,
-        'version_id': photo.version,
-        'jpeg': base64Encode(photo.bytes),
+        if (photo != null) ...{
+          'version_id': photo.version,
+          'jpeg': base64Encode(photo.bytes),
+        },
         'reason': reason,
       });
-      _notice('프로필 사진 신고가 접수되었습니다.');
+      if (target != widget.userId || !identical(_api, api)) return;
+      _notice(account ? '계정 신고가 접수되었습니다.' : '프로필 사진 신고가 접수되었습니다.');
     } on PostgrestException catch (error) {
       _notice(error.message);
     } catch (_) {
@@ -121,6 +140,12 @@ class _ReportableAvatarHeaderState extends State<ReportableAvatarHeader> {
               tooltip: '프로필 사진 다시 불러오기',
               icon: const Icon(Icons.refresh),
               onPressed: () => setState(() => _photo = _load()),
+            ),
+          if (_api?.owner != null && _api?.owner != widget.userId)
+            IconButton(
+              tooltip: '계정 신고',
+              icon: const Icon(Icons.person_off_outlined),
+              onPressed: _busy ? null : () => _report(),
             ),
           if (photo != null)
             IconButton(

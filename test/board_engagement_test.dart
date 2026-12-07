@@ -1,12 +1,16 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:runquest/features/board/board_comments_controller.dart';
 import 'package:runquest/features/board/board_controller.dart';
 import 'package:runquest/features/board/board_screen.dart';
 import 'package:runquest/features/board/data/board_photo_service.dart';
+import 'package:runquest/features/board/data/board_service.dart';
 import 'package:runquest/features/board/models/board_post.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,6 +29,71 @@ Widget boardApp(FakeBoardService service, FakeBoardPhotoService photos) =>
     );
 
 void main() {
+  test('게시판 사진은 서명 링크 발급 없이 현재 계정으로 권한을 확인한다', () async {
+    const path = 'owner/photo.jpg';
+    final photos = <http.Request>[];
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      '테스트 공개 키',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/rest/v1/rpc/board_post') {
+          return http.Response(
+            jsonEncode({
+              'can_write': true,
+              'can_post_race': false,
+              'can_moderate': false,
+              'posts': [
+                postJson('1', images: [path]),
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        photos.add(request);
+        return photos.length == 1
+            ? http.Response.bytes(_png, 200, request: request)
+            : http.Response(
+                '{"message":"접근 불가"}',
+                403,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+      }),
+    );
+    addTearDown(client.dispose);
+    await client.auth.recoverSession(
+      jsonEncode({
+        'access_token': 'test-access-token',
+        'refresh_token': 'test-refresh-token',
+        'token_type': 'bearer',
+        'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+        'user': {
+          'id': 'owner',
+          'aud': 'authenticated',
+          'app_metadata': {},
+          'user_metadata': {},
+          'created_at': '2026-10-20T00:00:00Z',
+        },
+      }),
+    );
+    final post = (await SupabaseBoardService(client).loadPost('1'))
+        .posts
+        .single;
+    expect(photos, isEmpty);
+    expect(await post.loadImage!(path), _png);
+    await expectLater(post.loadImage!(path), throwsA(isA<StorageException>()));
+    expect(photos, hasLength(2));
+    for (final photo in photos) {
+      expect(photo.method, 'GET');
+      expect(photo.url.path, '/storage/v1/object/board-images/$path');
+      expect(photo.headers['authorization'], 'Bearer test-access-token');
+    }
+    expect(photos.first.url.query, isNot(photos.last.url.query));
+  });
+
   test('좋아요는 서버가 돌려준 상태와 개수로 바꿉니다', () async {
     final service = FakeBoardService()..likeCount = 2;
     service.onLoad = (_) => Future.value(feed([postJson('1', likeCount: 2)]));

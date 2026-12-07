@@ -28,6 +28,7 @@ import 'package:runquest/features/run_history/run_history_controller.dart';
 import 'package:runquest/features/run_history/models/run_record.dart';
 import 'package:runquest/features/run_history/models/run_route.dart';
 import 'package:runquest/features/run_share/run_share_screen.dart';
+import 'package:runquest/features/social/widgets/friend_ranking.dart';
 import 'package:runquest/features/run_conditions/conditions_controller.dart';
 
 import 'support/live_map_fakes.dart';
@@ -547,7 +548,7 @@ void main() {
     expect(find.text('내 친구 0'), findsOneWidget);
     await tester.tap(find.text('랭킹'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('볼 수 있는 러너의 상위 100위'), findsOneWidget);
+    expect(find.byType(FriendRanking), findsOneWidget);
     await tester.tap(find.text('홈'));
     await tester.pumpAndSettle();
     expect(controller.sharing, isTrue);

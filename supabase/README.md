@@ -127,10 +127,10 @@ supabase db push
 
 ## 테스트
 
-모든 마이그레이션과 SQL 테스트는 `scripts/run_sql_tests.sh`로 순서대로 실행합니다. 격리된 빈 PostgreSQL 16 전용이며 CI(`.github/workflows/ci.yml`)도 같은 스크립트를 씁니다.
+모든 마이그레이션과 SQL 테스트는 `scripts/run_sql_tests.sh`로 순서대로 실행합니다. 스크립트가 PostgreSQL 16의 임시 데이터 디렉터리와 전용 소켓을 만들고 종료 시 정리합니다. CI(`.github/workflows/ci.yml`)도 같은 스크립트를 씁니다.
 
 ```sh
-PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres scripts/run_sql_tests.sh
+RUNSPOT_PG_BIN=/usr/lib/postgresql/16/bin scripts/run_sql_tests.sh
 ```
 
 아래 목록은 초기 기준이며 이후 추가된 마이그레이션·테스트 순서는 스크립트를 따릅니다.
@@ -496,3 +496,9 @@ AI 피드백은 수치 비교·근거 있는 해석·개선 행동 하나 순서
 ### 러닝 전 주변 러너 조회
 
 `20261102121143_browse_nearby_runners.sql`의 `map_nearby_runners_at(viewer_latitude, viewer_longitude, radius_m)`은 내 위치를 공유하지 않고도 홈에서 주변 러너를 조회합니다. 조회 중심 좌표를 저장하거나 실시간 위치로 게시하지 않습니다. 인증·활성 계정·상대 공개 범위·친구 관계·차단·2분 이내 위치 갱신 조건은 유지하며 최대 200명을 반환합니다. 앱은 홈이 보일 때만 조회·변경 신호 구독을 유지합니다. 러닝 중 내 위치 공유는 기존 설정과 별개로 동작합니다. 운영 서버 적용과 인증 사용자 조회·비로그인 권한 차단을 확인했습니다.
+
+
+### 위치 공유와 게시판 사진 보안 적용
+
+- 주변 러너 조회는 계정별 분당 60회로 제한합니다. 친구 외 러너에게는 소수점 셋째 자리로 정밀도를 낮춘 좌표와 30초 단위의 갱신 시각을 제공합니다. 마지막 갱신 2분이 지난 위치는 조회에서 제외되며 매분 실행되는 작업이 만료 위치를 정리합니다.
+- 게시판 사진은 로그인 상태에서 파일을 요청할 때마다 현재 열람 권한을 확인합니다. 사진 조회 방식이 바뀐 앱을 배포한 뒤 이 마이그레이션을 적용하고, 구버전은 앱 업데이트 안내로 전환합니다. 적용 전에 발급된 링크의 최대 유효기간은 1시간입니다.

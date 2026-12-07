@@ -32,6 +32,11 @@ class _ModerationDecisionDialogState extends State<ModerationDecisionDialog> {
     if (_decision == 'dismissed') {
       return '이 신고를 종결합니다. 콘텐츠와 계정에는 조치가 적용되지 않습니다.';
     }
+    if (widget.kind == 'account') {
+      return _decision == 'warning'
+          ? '사용자에게 경고를 기록합니다.'
+          : '게시글·댓글·채팅 작성과 모임 모집을 제한합니다.';
+    }
     final content = switch (widget.kind) {
       'avatar' => '신고 당시 사진이 현재 프로필에 남아 있으면 삭제합니다.',
       'meetup' => '신고된 모임 모집을 취소합니다.',

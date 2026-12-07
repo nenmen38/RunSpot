@@ -108,7 +108,7 @@ class BoardPostTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final raceDate = post.raceDate;
-    final photos = post.visibleImageUrls;
+    final photos = post.loadImage == null ? const <String>[] : post.images;
     final topic = post.topic;
     final preview = (post.racePlace ?? post.body).replaceAll(
       RegExp(r'\s+'),
@@ -177,7 +177,11 @@ class BoardPostTile extends StatelessWidget {
                       ExcludeSemantics(
                         child: Stack(
                           children: [
-                            BoardPhoto(url: photos.first, size: 72),
+                            BoardPhoto(
+                              path: photos.first,
+                              load: post.loadImage,
+                              size: 72,
+                            ),
                             // 사진이 여러 장이면 몇 장 더 있는지 붙입니다.
                             if (photos.length > 1)
                               Positioned(

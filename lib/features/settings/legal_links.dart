@@ -7,7 +7,8 @@ class LegalLinks {
   );
   static const accountDeletion = String.fromEnvironment(
     'ACCOUNT_DELETION_URL',
-    defaultValue: 'https://capstone-running-policy.web.app/account-deletion.html',
+    defaultValue:
+        'https://capstone-running-policy.web.app/account-deletion.html',
   );
   static const terms = String.fromEnvironment('TERMS_URL');
   static const locationTerms = String.fromEnvironment('LOCATION_TERMS_URL');

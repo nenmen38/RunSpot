@@ -37,7 +37,12 @@ class _Service extends ModerationService {
 }
 
 class _CaseService extends _Service {
-  _CaseService({this.conflict = false, this.caseOwner = 'admin'});
+  _CaseService({
+    this.conflict = false,
+    this.caseOwner = 'admin',
+    this.kind = 'post',
+  });
+  final String kind;
   final String caseOwner;
   @override
   String get owner => caseOwner;
@@ -56,12 +61,14 @@ class _CaseService extends _Service {
       if (decision == null)
         {
           'id': 17,
-          'kind': 'post',
+          'kind': kind,
           'author_id': 'runner',
           'nickname': '푸른러너',
           'reason': '스팸·광고\n반복해서 올라오는 광고',
           'created_at': '2026-11-23T01:30:00Z',
-          'evidence': {'body': '신고된 게시글 본문'},
+          'evidence': kind == 'account'
+              ? <String, String>{}
+              : {'body': '신고된 게시글 본문'},
           'conflict': conflict,
         },
     ];
@@ -102,6 +109,26 @@ void main() {
       'note': '반복 광고 확인',
     });
     expect(find.text('검토할 신고가 없습니다.'), findsOneWidget);
+  });
+
+  testWidgets('계정 신고는 별도로 표시되고 콘텐츠 삭제를 안내하지 않습니다', (tester) async {
+    final service = _CaseService(kind: 'account');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ModerationScreen(service: service, mode: 'cases'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('계정 신고 ·'), findsOneWidget);
+    expect(find.text('신고 증거 보기'), findsNothing);
+    await tester.tap(find.text('신고 대상자 조치'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7일 작성 제한').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('게시글·댓글·채팅 작성과 모임 모집을 제한합니다.'), findsOneWidget);
+    expect(find.textContaining('콘텐츠를 삭제합니다.'), findsNothing);
   });
 
   testWidgets('문제없음은 처리 사유 없이 확정할 수 있습니다', (tester) async {

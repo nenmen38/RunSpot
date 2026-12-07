@@ -437,11 +437,12 @@ class _BoardPostScreenState extends State<BoardPostScreen> {
           post.body,
           style: BoardStyle.body.copyWith(height: 1.75),
         ),
-      for (final url in post.visibleImageUrls) ...[
-        const SizedBox(height: 14),
-        BoardPhoto(url: url),
-      ],
-      if (post.images.length > post.visibleImageUrls.length)
+      if (post.loadImage != null)
+        for (final path in post.images) ...[
+          const SizedBox(height: 14),
+          BoardPhoto(key: ValueKey(path), path: path, load: post.loadImage),
+        ]
+      else if (post.images.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(

@@ -76,7 +76,7 @@ class SupabaseBoardService implements BoardService {
     BoardCursor? before,
     String? query,
   }) async {
-    return _withImageUrls(
+    return _withImageLoader(
       BoardFeed.fromJson(
         Map<String, dynamic>.from(
           await _rpc('board_feed', {
@@ -92,7 +92,7 @@ class SupabaseBoardService implements BoardService {
   }
 
   @override
-  Future<BoardFeed> loadPost(String postId) async => _withImageUrls(
+  Future<BoardFeed> loadPost(String postId) async => _withImageLoader(
     BoardFeed.fromJson(
       Map<String, dynamic>.from(
         await _rpc('board_post', {'post_id': postId}) as Map,
@@ -100,28 +100,23 @@ class SupabaseBoardService implements BoardService {
     ),
   );
 
-  Future<BoardFeed> _withImageUrls(BoardFeed feed) async {
-    final paths = {for (final post in feed.posts) ...post.images}.toList();
-    if (paths.isEmpty) return feed;
-    // 비공개 사진은 한 번에 1시간짜리 임시 주소로 바꿉니다. 실패한 사진만 빈칸으로 둡니다.
-    final signed = await client.storage
-        .from(bucket)
-        .createSignedUrlsResult(paths, 3600);
-    _requireOwner();
-    final urls = {
-      for (final item in signed)
-        if (item case SignedUrlSuccess(:final path, :final signedUrl))
-          path: signedUrl,
-    };
+  BoardFeed _withImageLoader(BoardFeed feed) {
+    Future<Uint8List> download(String path) async {
+      _requireOwner();
+      final session = client.auth.currentSession!;
+      // 사진은 매번 현재 계정의 저장소 권한으로 조회합니다.
+      final bytes = await client.storage
+          .from(bucket)
+          .setHeader('Authorization', 'Bearer ${session.accessToken}')
+          .download(path, cacheNonce: const Uuid().v4());
+      _requireOwner();
+      return bytes;
+    }
+
     return feed.copyWith(
       posts: [
         for (final post in feed.posts)
-          post.copyWith(
-            imageUrls: {
-              for (final path in post.images)
-                if (urls[path] != null) path: urls[path]!,
-            },
-          ),
+          if (post.images.isEmpty) post else post.copyWith(loadImage: download),
       ],
     );
   }
@@ -244,7 +239,10 @@ class SupabaseBoardService implements BoardService {
         .uploadBinary(
           path,
           jpeg,
-          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            cacheControl: '0',
+          ),
         );
     _requireOwner();
     return path;

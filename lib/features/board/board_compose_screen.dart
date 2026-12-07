@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:runquest/shared/theme/app_colors.dart';
 import 'package:uuid/uuid.dart';
 
 import 'board_controller.dart';
@@ -18,10 +17,9 @@ const _maxPhotos = 4;
 
 /// 새로 고른 사진은 [bytes]를, 이미 올린 사진은 [path]를 가집니다.
 class _Photo {
-  _Photo({this.bytes, this.path, this.url});
+  _Photo({this.bytes, this.path});
   final Uint8List? bytes;
   String? path;
-  final String? url;
 }
 
 class BoardComposeScreen extends StatefulWidget {
@@ -74,7 +72,7 @@ class _BoardComposeScreenState extends State<BoardComposeScreen> {
       widget.post?.crew?.id ?? widget.controller.ownCrews.firstOrNull?.id;
   late final List<_Photo> _photos = [
     for (final path in widget.post?.images ?? const <String>[])
-      _Photo(path: path, url: widget.post!.imageUrls[path]),
+      _Photo(path: path),
     for (final bytes in widget.initialPhotos) _Photo(bytes: bytes),
   ];
   // 이 화면에서 새로 올린 사진입니다. 저장하지 않고 나가면 지웁니다.
@@ -512,21 +510,13 @@ class _BoardComposeScreenState extends State<BoardComposeScreen> {
                         for (final photo in _photos)
                           Stack(
                             children: [
-                              photo.bytes == null && photo.url == null
-                                  ? Container(
-                                      width: 76,
-                                      height: 76,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.line,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(Icons.image_outlined),
-                                    )
-                                  : BoardPhoto(
-                                      bytes: photo.bytes,
-                                      url: photo.url,
-                                      size: 76,
-                                    ),
+                              BoardPhoto(
+                                key: ObjectKey(photo),
+                                bytes: photo.bytes,
+                                path: photo.path,
+                                load: widget.post?.loadImage,
+                                size: 76,
+                              ),
                               Positioned(
                                 top: 2,
                                 right: 2,

@@ -233,6 +233,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
     final theme = Theme.of(context);
     final kind = switch (row['kind']) {
       'avatar' => '프로필 사진',
+      'account' => '계정',
       'chat' => '채팅',
       'meetup' => '모임 모집',
       'comment' => '댓글',
@@ -254,46 +255,47 @@ class _ModerationScreenState extends State<ModerationScreen> {
           style: theme.textTheme.titleMedium,
         ),
         const Divider(height: 24),
-        ExpansionTile(
-          key: PageStorageKey('evidence-${row['id']}'),
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 12),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          title: Text(row['kind'] == 'avatar' ? '신고 당시 프로필 사진' : '신고 증거 보기'),
-          children: [
-            if (evidence['title'] != null) Text(evidence['title'].toString()),
-            if (evidence['body'] != null) Text(evidence['body'].toString()),
-            if (evidence['run_summary'] case final Map summary)
-              FriendChatRunCard(summary: summary),
-            if (row['has_photo'] == true)
-              FriendChatPhoto(
-                key: ValueKey(row['id']),
-                load: () async {
-                  final encoded = await widget.service.call(
-                    'moderation_photo',
-                    {'case_id': row['id']},
-                  ) as String?;
-                  if (encoded == null) throw StateError('사진이 없습니다.');
-                  return base64Decode(encoded.replaceAll('\n', ''));
-                },
-              ),
-            if (contextRows.isNotEmpty)
-              ExpansionTile(
-                title: const Text('신고 직전 대화'),
-                children: [
-                  for (final item in contextRows)
-                    ListTile(
-                      title: Text(
-                        item['sender_id'] == row['author_id']
-                            ? '신고 대상자'
-                            : '신고자',
+        if (row['kind'] != 'account')
+          ExpansionTile(
+            key: PageStorageKey('evidence-${row['id']}'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            title: Text(row['kind'] == 'avatar' ? '신고 당시 프로필 사진' : '신고 증거 보기'),
+            children: [
+              if (evidence['title'] != null) Text(evidence['title'].toString()),
+              if (evidence['body'] != null) Text(evidence['body'].toString()),
+              if (evidence['run_summary'] case final Map summary)
+                FriendChatRunCard(summary: summary),
+              if (row['has_photo'] == true)
+                FriendChatPhoto(
+                  key: ValueKey(row['id']),
+                  load: () async {
+                    final encoded = await widget.service.call(
+                      'moderation_photo',
+                      {'case_id': row['id']},
+                    ) as String?;
+                    if (encoded == null) throw StateError('사진이 없습니다.');
+                    return base64Decode(encoded.replaceAll('\n', ''));
+                  },
+                ),
+              if (contextRows.isNotEmpty)
+                ExpansionTile(
+                  title: const Text('신고 직전 대화'),
+                  children: [
+                    for (final item in contextRows)
+                      ListTile(
+                        title: Text(
+                          item['sender_id'] == row['author_id']
+                              ? '신고 대상자'
+                              : '신고자',
+                        ),
+                        subtitle: Text(item['body'].toString()),
                       ),
-                      subtitle: Text(item['body'].toString()),
-                    ),
-                ],
-              ),
-          ],
-        ),
+                  ],
+                ),
+            ],
+          ),
         const SizedBox(height: 12),
         OverflowBar(
           alignment: MainAxisAlignment.end,

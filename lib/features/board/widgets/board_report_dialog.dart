@@ -8,7 +8,6 @@ class BoardReportDialog extends StatelessWidget {
   final bool isComment;
 
   @override
-  Widget build(BuildContext context) => BoardTheme(
-    child: ReportDialog(title: isComment ? '댓글 신고' : '게시글 신고'),
-  );
+  Widget build(BuildContext context) =>
+      BoardTheme(child: ReportDialog(title: isComment ? '댓글 신고' : '게시글 신고'));
 }
