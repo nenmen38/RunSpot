@@ -546,6 +546,9 @@ class LiveMapController extends ChangeNotifier {
       runGuide?.update(session, training: guidedTraining);
     }
     if (!fix.isUsable) {
+      // 러닝 중 GPS가 한 번 튀었다고 공유를 끊으면 친구 지도에서 깜빡이며 사라집니다.
+      // 직전 정확한 위치가 아직 1분 안이면 그 위치로 공유·조회를 이어 갑니다.
+      if (runSession?.isRunning == true && position?.isUsable == true) return;
       // 부정확한 위치는 제외하되 측정 스트림은 유지합니다.
       position = null;
       if (sharing || changingSharing) unawaited(setSharing(false));
@@ -964,7 +967,8 @@ class LiveMapController extends ChangeNotifier {
     }
   }
 
-  Duration get _refreshDelay => Duration(seconds: _crewNearby ? 1 : 4);
+  // 서버 조회 한도가 1분 60회라 가까울 때도 2초 간격(+15초 점검)으로 한도 안에 둡니다.
+  Duration get _refreshDelay => Duration(seconds: _crewNearby ? 2 : 4);
   Duration get _publishInterval => Duration(seconds: _crewNearby ? 3 : 5);
 
   /// 달리는 중일 때만 현재 페이스를 함께 공유합니다.
@@ -997,8 +1001,14 @@ class LiveMapController extends ChangeNotifier {
     } catch (error, stack) {
       ErrorReporter.report('run_tracking', stack);
       if (canViewNearby && generation == _nearbyGeneration) {
-        runners = [];
-        nearbyLoaded = false;
+        // 조회 한도 초과 같은 일시적 실패에 친구가 사라지지 않게, 서버 만료(2분) 전의 러너는 남겨 둡니다.
+        final now = DateTime.now();
+        runners = runners
+            .where(
+              (runner) =>
+                  now.difference(runner.updatedAt) < const Duration(minutes: 2),
+            )
+            .toList();
         nearbyError = _message(error);
         _notify();
       }

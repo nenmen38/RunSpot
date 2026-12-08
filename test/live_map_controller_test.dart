@@ -732,20 +732,16 @@ void main() {
     expect(service.actions, isEmpty);
   });
 
-  test('잠깐 GPS가 부정확해 공유가 꺼져도 정확한 위치가 오면 다시 켭니다', () async {
+  test('러닝 중 GPS가 잠깐 부정확해도 마지막 정확한 위치로 공유를 이어 갑니다', () async {
     controller.shareWhileRunning = true;
     await controller.startRun();
     await Future<void>.delayed(Duration.zero);
     expect(controller.sharing, isTrue);
     location.updates.add(testFix(accuracy: 500));
     await Future<void>.delayed(Duration.zero);
-    expect(controller.sharing, isFalse);
-    expect(service.actions.last, 'stop');
-    location.updates.add(testFix(latitude: 37.567));
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
     expect(controller.sharing, isTrue);
-    expect(service.actions.last, 'publish');
+    expect(controller.position!.accuracy, 10);
+    expect(service.actions, isNot(contains('stop')));
   });
 
   test('서버가 공유를 거절하면 위치가 올 때마다 다시 시도하지 않습니다', () async {
@@ -791,15 +787,50 @@ void main() {
     expect(service.onChanged, isNotNull);
   });
 
-  test('공유 중 GPS 정확도가 나빠지면 마지막 위치를 삭제합니다', () async {
+  test('마지막 정확한 위치가 1분을 넘긴 뒤 부정확한 위치가 오면 공유를 멈춥니다', () async {
     await controller.startRun();
     await controller.setSharing(true);
+    controller.position = testFix(
+      recordedAt: DateTime.now().subtract(const Duration(minutes: 2)),
+    );
     location.updates.add(testFix(accuracy: 500));
     await Future<void>.delayed(Duration.zero);
     expect(controller.sharing, isFalse);
     expect(service.actions.last, 'stop');
     expect(controller.position, isNull);
     expect(controller.runSession!.isRunning, isTrue);
+  });
+
+  test('조회가 잠깐 실패해도(조회 한도 등) 방금 본 친구는 지도에 남깁니다', () async {
+    service.runners = [
+      LiveRunner(
+        id: 'friend',
+        nickname: '친구',
+        latitude: 37.567,
+        longitude: 126.978,
+        distanceMeters: 50,
+        updatedAt: DateTime.now(),
+        isFriend: true,
+      ),
+      LiveRunner(
+        id: 'old',
+        nickname: '예전',
+        latitude: 37.567,
+        longitude: 126.978,
+        distanceMeters: 60,
+        updatedAt: DateTime.now().subtract(const Duration(minutes: 3)),
+      ),
+    ];
+    await controller.startRun();
+    await controller.refresh();
+    expect(controller.runners, hasLength(2));
+    service.nearbyFailure = const PostgrestException(
+      message: '위치 조회가 너무 많습니다.',
+      code: 'PT429',
+    );
+    await controller.refresh();
+    expect(controller.runners.single.id, 'friend');
+    expect(controller.nearbyError, isNotNull);
   });
 
   test('실시간 변경 신호로 갱신하고 연결 중단 시 이전 위치를 숨깁니다', () async {
@@ -815,12 +846,12 @@ void main() {
         updatedAt: DateTime.now(),
       ),
     ];
-    // 오라를 합칠 친구가 멀리 있으면 갱신을 늦추고, 100m 안에 들어오면 1초 안에 갱신합니다.
+    // 오라를 합칠 친구가 멀리 있으면 4초, 가까우면 2초 뒤 갱신합니다(서버 조회 한도 1분 60회 안).
     service.onChanged!();
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
     expect(controller.runners, isEmpty);
     controller.setCrewNearby(true);
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
     expect(controller.runners.single.nickname, '새러너');
     service.onConnection!(false);
     expect(controller.runners, isEmpty);
