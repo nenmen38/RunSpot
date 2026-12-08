@@ -66,7 +66,8 @@ dependencies:
     sdk: flutter
   intl: any
   gal: ^3.0.1
-  flutter_secure_storage: 11.0.0
+  # 11.x는 Android compileSdk 37을 요구하는데 AGP 9.1은 36까지라 10.0.0(compileSdk 36)에 고정합니다.
+  flutter_secure_storage: 10.0.0
 
 dev_dependencies:
   clock: ^1.1.3
