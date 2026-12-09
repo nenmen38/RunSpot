@@ -68,7 +68,7 @@ def main():
 
     args.output.mkdir(parents=True, exist_ok=True)
     if privacy_html is not None:
-        for filename in ("index.html", "home.css"):
+        for filename in ("index.html", "home.css", "app-home.png"):
             copyfile(legal_dir / filename, args.output / filename)
         icon_dir = args.output / "icons"
         icon_dir.mkdir(exist_ok=True)
