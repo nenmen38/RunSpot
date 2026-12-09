@@ -1,0 +1,32 @@
+{
+  "hosting": {
+    "site": "capstone-running-policy",
+    "public": "build/google-play-policy",
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      },
+      {
+        "regex": "^/(index\\.html)?$",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+          }
+        ]
+      },
+      {
+        "regex": "^/(privacy|account-deletion)\\.html$",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  }
+}

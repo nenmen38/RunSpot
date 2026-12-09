@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""확정한 운영 정보로 뜀터의 공개 정책 페이지를 빌드합니다."""
+"""확정한 운영 정보로 뜀터의 홈페이지와 공개 정책 페이지를 빌드합니다."""
 
 import argparse
 from html import escape
 import json
 from pathlib import Path
 import re
+from shutil import copyfile
 from string import Template
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -57,7 +58,8 @@ def main():
         },
         quote_via=quote,
     )
-    template = Path(__file__).resolve().parents[1] / "web/legal/account-deletion.html"
+    legal_dir = Path(__file__).resolve().parents[1] / "web/legal"
+    template = legal_dir / "account-deletion.html"
     deletion_html = Template(template.read_text(encoding="utf-8")).substitute(
         deletion_mailto=escape(f"mailto:{quote(email, safe='@')}?{query}", quote=True),
         support_email=escape(email),
@@ -66,6 +68,11 @@ def main():
 
     args.output.mkdir(parents=True, exist_ok=True)
     if privacy_html is not None:
+        for filename in ("index.html", "home.css"):
+            copyfile(legal_dir / filename, args.output / filename)
+        icon_dir = args.output / "icons"
+        icon_dir.mkdir(exist_ok=True)
+        copyfile(legal_dir.parent / "icons/Icon-192.png", icon_dir / "Icon-192.png")
         (args.output / "privacy.html").write_text(privacy_html, encoding="utf-8")
     (args.output / "account-deletion.html").write_text(deletion_html, encoding="utf-8")
 

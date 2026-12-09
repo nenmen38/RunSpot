@@ -6,7 +6,7 @@
 
 1. 공개할 원본은 [개인정보처리방침 HTML](../web/legal/privacy.html)입니다. 출시 기능이 달라지면 원본의 데이터 항목, 외부 처리업체, 보관 기간을 수정한 뒤 다시 게시합니다.
 2. 기존 Firebase Hosting의 기본 주소는 `https://capstone-running-policy.web.app`입니다. 이 사이트를 사용하는 경우 두 페이지의 경로를 각각 `/privacy.html`, `/account-deletion.html`로 지정합니다. 출시용 설정에서 `PRIVACY_POLICY_URL`에 공개 `privacy.html` HTTPS 주소를, `ACCOUNT_DELETION_URL`에 공개 `account-deletion.html` HTTPS 주소를 입력합니다. `SUPPORT_EMAIL`에는 실제로 계정 삭제 요청을 처리할 운영 문의 주소를 입력합니다.
-3. `python3 scripts/build_google_play_policy_pages.py config/prod.json <출력폴더> --privacy-html <최종방침.html>`로 두 페이지를 생성하고, 뜀터 운영 웹호스트의 위 주소에 게시합니다.
+3. `python3 scripts/build_google_play_policy_pages.py config/prod.json build/google-play-policy --privacy-html <최종방침.html>`로 홈페이지, 웹 자산과 정책 페이지 두 개를 생성합니다. `firebase deploy --only hosting --project capstone-running --config firebase.policy.json`으로 정책 호스팅 사이트에 게시합니다. 홈페이지의 구글 소유권 인증 태그를 함께 배포합니다.
 4. 로그아웃 상태의 브라우저에서 두 주소를 열어 앱 이름과 삭제 방법을 확인합니다. 출시 빌드에서는 **설정 → 개인정보처리방침**, **설정 → 웹에서 계정 삭제 요청**을 눌러 같은 페이지가 열리는지 확인합니다.
 5. Play Console의 **앱 콘텐츠 → 개인정보처리방침**에는 방침 주소를, **데이터 보안 → 계정 삭제**에는 삭제 요청 주소를 입력합니다. 저장 후 콘솔에 표시된 주소도 로그아웃 브라우저에서 확인합니다.
 
