@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/formatters/run_format.dart';
 import '../../../shared/widgets/metric_values.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../settings/body_weight.dart';
+import '../../settings/body_measurements.dart';
 import '../models/run_calories.dart';
 import '../models/run_record.dart';
 import 'run_record_theme.dart';
@@ -24,15 +24,15 @@ String formatRunPace(RunRecord record) {
 class RunRecordDetails extends StatelessWidget {
   const RunRecordDetails({
     required this.record,
-    this.weight,
+    this.measurements,
     this.showDistance = true,
     super.key,
   });
   final RunRecord record;
   final bool showDistance;
 
-  /// 칼로리 계산에 쓰는 체중 설정입니다. 없으면 앱 공용 설정을 씁니다.
-  final BodyWeight? weight;
+  /// 칼로리 추정에 쓰는 키와 체중 설정입니다.
+  final BodyMeasurements? measurements;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -86,16 +86,18 @@ class RunRecordDetails extends StatelessWidget {
           Expanded(
             child: MetricValue(label: '평균 페이스', value: formatRunPace(record)),
           ),
-          // 러닝을 마치면 페이스로 추정한 칼로리를 바로 보여줍니다.
+          // 러닝 기록과 기기의 신체 설정으로 칼로리를 바로 추정합니다.
           Expanded(
             child: ListenableBuilder(
-              listenable: weight ?? BodyWeight.instance,
+              listenable: measurements ?? BodyMeasurements.instance,
               builder: (context, _) {
+                final body = measurements ?? BodyMeasurements.instance;
                 final kcal = estimateRunCalories(
                   distanceMeters: record.distanceMeters.toDouble(),
                   durationSeconds: record.durationSeconds,
                   splits: record.splits,
-                  weightKg: (weight ?? BodyWeight.instance).kg,
+                  weightKg: body.weightKg,
+                  heightCm: body.heightCm,
                 );
                 return MetricValue(
                   label: '칼로리',

@@ -15,7 +15,7 @@ import '../profile/privacy_controls.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'appearance/app_appearance.dart';
-import 'body_weight.dart';
+import 'body_measurements.dart';
 import 'run_voice_settings.dart';
 import 'appearance/appearance_settings_screen.dart';
 import 'data/account_service.dart';
@@ -102,19 +102,21 @@ class SettingsScreen extends StatelessWidget {
       children: [
         const _SettingsSection('러닝'),
         ListenableBuilder(
-          listenable: BodyWeight.instance,
+          listenable: BodyMeasurements.instance,
           builder: (context, _) {
-            final kg = BodyWeight.instance.kg;
+            final measurements = BodyMeasurements.instance;
+            final height = measurements.heightCm;
+            final weight = measurements.weightKg;
+            final details = [
+              if (height != null) '${formatBodyMeasurement(height)}cm',
+              if (weight != null) '${formatBodyMeasurement(weight)}kg',
+            ];
             return ListTile(
               leading: const Icon(Icons.monitor_weight_outlined),
-              title: const Text('체중'),
-              subtitle: Text(
-                kg == null
-                    ? '미설정'
-                    : '${kg.toStringAsFixed(kg % 1 == 0 ? 0 : 1)}kg · 칼로리 계산에 써요',
-              ),
+              title: const Text('키와 체중'),
+              subtitle: Text(details.isEmpty ? '미설정' : details.join(' · ')),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => showBodyWeightDialog(context, BodyWeight.instance),
+              onTap: () => showBodyMeasurementsDialog(context, measurements),
             );
           },
         ),

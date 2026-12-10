@@ -5,7 +5,7 @@ import 'package:runquest/features/run_history/models/run_record.dart';
 import 'package:runquest/features/run_history/models/run_split.dart';
 import 'package:runquest/features/run_history/widgets/run_record_details.dart';
 import 'package:runquest/features/settings/appearance/app_appearance.dart';
-import 'package:runquest/features/settings/body_weight.dart';
+import 'package:runquest/features/settings/body_measurements.dart';
 
 class _Store implements AppearanceStore {
   final values = <String, String>{};
@@ -66,17 +66,45 @@ void main() {
     );
   });
 
-  testWidgets('체중 입력창이 닫히는 동안 입력 컨트롤러를 유지합니다', (tester) async {
-    final store = _Store();
-    final weight = BodyWeight(store: store);
-    addTearDown(weight.dispose);
+  test('같은 페이스에서도 키와 체중에 따라 추정 칼로리가 달라집니다', () {
+    int? calories(double heightCm, double weightKg) => estimateRunCalories(
+      distanceMeters: 5000,
+      durationSeconds: 1500,
+      heightCm: heightCm,
+      weightKg: weightKg,
+    );
+
+    expect(calories(150, 65), 351);
+    expect(calories(195, 65), 356);
+    expect(calories(195, 80), 434);
+  });
+
+  test('기존 체중 설정은 유지하고, 지운 값은 앱을 다시 열어도 복원하지 않습니다', () async {
+    final store = _Store()..values['body.weight_kg'] = '72.5';
+    final body = BodyMeasurements(store: store);
+    addTearDown(body.dispose);
+    await body.load();
+    expect(body.weightKg, 72.5);
+    expect(body.heightCm, isNull);
+
+    await body.save(heightCm: 175.5, weightKg: null);
+    final restored = BodyMeasurements(store: store);
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.heightCm, 175.5);
+    expect(restored.weightKg, isNull);
+  });
+
+  testWidgets('키와 체중을 입력하고 수정하거나 지울 수 있습니다', (tester) async {
+    final body = BodyMeasurements(store: _Store());
+    addTearDown(body.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showBodyWeightDialog(context, weight),
-              child: const Text('체중 입력'),
+              onPressed: () => showBodyMeasurementsDialog(context, body),
+              child: const Text('신체 정보 입력'),
             ),
           ),
         ),
@@ -84,7 +112,7 @@ void main() {
     );
 
     Future<void> open() async {
-      await tester.tap(find.text('체중 입력'));
+      await tester.tap(find.text('신체 정보 입력'));
       await tester.pumpAndSettle();
     }
 
@@ -94,27 +122,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
       expect(tester.takeException(), isNull);
     }
 
+    final height = find.byType(TextFormField).first;
+    final weight = find.byType(TextFormField).last;
     await open();
-    await tester.enterText(find.byType(TextField), '72.5');
+    await tester.enterText(height, '99');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.text('100~250cm 사이로 입력해 주세요.'), findsOneWidget);
+    await tester.enterText(height, '171.5');
+    await tester.enterText(weight, '72,5');
     await close('저장');
-    expect(weight.kg, 72.5);
+    expect(body.heightCm, 171.5);
+    expect(body.weightKg, 72.5);
 
     await open();
-    await tester.enterText(find.byType(TextField), '80');
+    await tester.enterText(height, '180');
     await close('취소');
-    expect(weight.kg, 72.5);
+    expect(body.heightCm, 171.5);
 
     await open();
-    await close('설정 지우기');
-    expect(weight.kg, isNull);
+    await tester.enterText(height, '');
+    await close('저장');
+    expect(body.heightCm, isNull);
+    expect(body.weightKg, 72.5);
   });
 
   testWidgets('체중을 설정한 경우에만 러닝 칼로리를 계산합니다', (tester) async {
-    final weight = BodyWeight(store: _Store());
+    final body = BodyMeasurements(store: _Store());
+    addTearDown(body.dispose);
     final record = RunRecord(
       id: 'r',
       clientRunId: 'c',
@@ -126,22 +165,22 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RunRecordDetails(record: record, weight: weight),
+          body: RunRecordDetails(record: record, measurements: body),
         ),
       ),
     );
     expect(find.text('칼로리'), findsOneWidget);
-    expect(weight.kg, isNull);
+    expect(body.weightKg, isNull);
     expect(find.text('--'), findsOneWidget);
     expect(find.textContaining('추정값'), findsNothing);
 
-    await weight.set(80);
+    await body.save(heightCm: null, weightKg: 80);
     await tester.pump();
     expect(find.text('435 kcal'), findsOneWidget);
     expect(find.textContaining('추정값'), findsNothing);
 
-    // 범위를 벗어난 체중은 저장하지 않습니다.
-    await weight.set(500);
-    expect(weight.kg, 80);
+    await body.save(heightCm: 195, weightKg: 80);
+    await tester.pump();
+    expect(find.text('434 kcal'), findsOneWidget);
   });
 }

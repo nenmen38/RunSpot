@@ -8,7 +8,7 @@ import 'shared/widgets/brand_intro.dart';
 import 'app/run_quest_app.dart';
 import 'features/character/character_background.dart';
 import 'features/settings/appearance/app_appearance.dart';
-import 'features/settings/body_weight.dart';
+import 'features/settings/body_measurements.dart';
 import 'features/settings/location_privacy.dart';
 import 'features/settings/run_voice_settings.dart';
 
@@ -23,7 +23,7 @@ Future<void> main() async {
       RunVoiceSettings.instance.load(),
       RunAutoPauseSettings.instance.load(),
       BrandIntro.preload(),
-      BodyWeight.instance.load(),
+      BodyMeasurements.instance.load(),
       AppTour.instance.load(),
       LocationPrivacy.instance.load(),
       CharacterBackground.instance.load(),
